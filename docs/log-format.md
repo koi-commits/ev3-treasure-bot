@@ -45,6 +45,14 @@ spaces, one event per line.
 | `DELIVERED <t_ms> <x_mm> <y_mm>` | push to the target finished, just before reversing away | estimated tyre centre (robot's belief, not verified) |
 | `EXIT <t_ms> <reason...>` | end of the mission (all modes, whenever `GRID_LOG = True`) | `reason` = rest of the line, e.g. `DELIVERED (unverified, check by eye)`, `END object not found`, `ABORT ('mission timeout',)` |
 
+Timing: event lines are queued (at most `GRID_LOG_QUEUE` = 64) and printed at most
+`GRID_LOG_LINES_PER_TICK` = 2 per 50 ms control period, at the start of the period (after the
+previous drive command, before the next sensor sample), so a slow terminal cannot sit
+between a boundary reading and the brake. Lines can therefore appear up to a few hundred
+ms after their `t_ms`; sort by `t_ms`. The queue is flushed completely only while the
+robot stands still (when the frame is made, and at exit). If the queue ever overflowed,
+the oldest lines were dropped and `LOGDROP <n>` is printed before `COVERAGE`.
+
 Extra lines (optional to read):
 
 | Line | Fields |

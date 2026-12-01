@@ -520,3 +520,5 @@ GRID_UNKNOWN_WALL_MM = 0.0      # 只来自先验的墙：围栏多留这么多
 GRID_SLOW_ZONE_MM = 0.001         # 离围栏最后这么远内减速
 GRID_SLOW_SPEED = 30.0          # 减速到这个速度（mm/s）
 GRID_TOUCH_INTERRUPT = False    # 定位/车道/换道/原地转/对线中触碰一确认：立即刹车，转入捕获/交付
+GRID_LOG_QUEUE = 64             # 遥测行队列上限（满了丢最旧的，结束时打印 LOGDROP n）
+GRID_LOG_LINES_PER_TICK = 2     # 每个周期最多打印几行（在上一周期的指令发出之后、本周期读传感器之前）

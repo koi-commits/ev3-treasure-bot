@@ -171,6 +171,8 @@ class Ctx:
         self.pose_buf = []           # poses before the frame exists (flushed by make_frame)
         self.log_buf = []
         self.next_pose = 0
+        self.out_q = []              # telemetry queue (emit / flush_log), bounded by GRID_LOG_QUEUE
+        self.log_drops = 0
         self.arena_logged = None
         self.marker_logged = None
         self.lane_n = 0
@@ -382,6 +384,10 @@ async def square_on_line(target):
 
 async def tick():
     """每个循环周期调用一次：读传感器、更新里程计、堵转计时、触碰/色标记录、超时检查。"""
+    if ctx.out_q:
+        # v4 telemetry: the previous decision and drive command are already
+        # out; print at most GRID_LOG_LINES_PER_TICK queued lines, then sample.
+        flush_log(config.GRID_LOG_LINES_PER_TICK)
     s = await ctx.sense.read()
     await odom_update()
     ctx.n += 1
@@ -467,8 +473,12 @@ async def tick():
     ctx.last_marker = s.marker
 
     if ctx.now() >= ctx.next_trace:
-        print("  trace refl={} rgb={} lab={} w={} xy=({:.0f},{:.0f}) h={:.0f}".format(
-            s.refl, s.rgb, s.label, int(s.white), o.x, o.y, o.heading))
+        line = "  trace refl={} rgb={} lab={} w={} xy=({:.0f},{:.0f}) h={:.0f}".format(
+            s.refl, s.rgb, s.label, int(s.white), o.x, o.y, o.heading)
+        if ctx.grid:
+            emit(line)
+        else:
+            print(line)
         ctx.next_trace = ctx.now() + TRACE_MS
 
     if ctx.now() > config.MISSION_MAX_MS:
@@ -2265,6 +2275,25 @@ def seat_point():
 
 
 # ---------------------------------------------------------- event log
+def emit(*parts):
+    """Queue one telemetry line (bounded; the oldest line is dropped and
+    counted when full). Printed by flush_log, never between a sensor sample
+    and the decision taken on it."""
+    q = ctx.out_q
+    if len(q) >= config.GRID_LOG_QUEUE:
+        q.pop(0)
+        ctx.log_drops += 1
+    q.append(parts)
+
+
+def flush_log(n=None):
+    """Print up to n queued lines (all when n is None: robot stopped)."""
+    q = ctx.out_q
+    k = len(q) if n is None else min(n, len(q))
+    for _ in range(k):
+        print(*q.pop(0))
+
+
 def frame_xy(x, y):
     """Odometry (x, y) -> start-corner frame, integer mm."""
     f = ctx.frame
@@ -2287,7 +2316,7 @@ def log_xy(tag, x, y, t=None):
             ctx.log_buf.pop(0)
         return
     X, Y = frame_xy(x, y)
-    print(tag, ctx.now() if t is None else t, X, Y)
+    emit(tag, ctx.now() if t is None else t, X, Y)
 
 
 def log_pose():
@@ -2299,7 +2328,7 @@ def log_pose():
             ctx.pose_buf.pop(0)
         return
     X, Y = frame_xy(o.x, o.y)
-    print("POSE", t, X, Y, frame_heading(o.heading))
+    emit("POSE", t, X, Y, frame_heading(o.heading))
     mark_coverage()
 
 
@@ -2321,7 +2350,7 @@ def log_arena():
     line = (min(xs), min(ys), max(xs), max(ys))
     if line != ctx.arena_logged:
         ctx.arena_logged = line
-        print("ARENA", line[0], line[1], line[2], line[3])
+        emit("ARENA", line[0], line[1], line[2], line[3])
 
 
 def log_red(p):
@@ -2334,7 +2363,7 @@ def log_red(p):
         ctx.marker_logged = c
         if ctx.grid_log and ctx.frame is not None:
             X, Y = frame_xy(c[0], c[1])
-            print("MARKER", X, Y)
+            emit("MARKER", X, Y)
 
 
 def reset_localization():
@@ -2369,6 +2398,7 @@ def make_frame():
     if not ctx.grid_log:
         return
     log_arena()
+    flush_log()                         # robot is stopped after squaring W2
     for t, x, y, h in ctx.pose_buf:
         X, Y = frame_xy(x, y)
         print("POSE", t, X, Y, frame_heading(h))
@@ -2860,7 +2890,7 @@ def log_lane(F, G, gs, off, end_side):
         u = fv if F == 0 else gv
         v = gv if F == 0 else fv
         pts.append(frame_xy(u * a.axes[0][0] + v * a.axes[1][0], u * a.axes[0][1] + v * a.axes[1][1]))
-    print("LANE", ctx.lane_n, pts[0][0], pts[0][1], pts[1][0], pts[1][1])
+    emit("LANE", ctx.lane_n, pts[0][0], pts[0][1], pts[1][0], pts[1][1])
 
 
 async def grid_goto_lane(F, G, gs, off, end_side):
@@ -4099,6 +4129,9 @@ async def main():
         # Any exception (also unexpected ones): the motors stop first.
         drive.brake()
     if ctx.grid_log:
+        flush_log()                     # stopped: print whatever is still queued
+        if ctx.log_drops:
+            print("LOGDROP", ctx.log_drops)
         log_coverage()
     if config.GRID_LOG:
         print("EXIT", ctx.now(), result)
