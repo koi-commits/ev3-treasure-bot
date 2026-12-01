@@ -276,7 +276,7 @@ class MarkerFirstTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             args = (seed, placement, {"GRID_MARKER_FIRST": True}, tmp,
                     0.01, None, "lab", "interior")
-            run = R.run_one(args)
+            run = R.run_one(args, lab_calibration=False)
             lines = pathlib.Path(tmp, "%s_%02d.log" % (placement, seed)).read_text().splitlines()
         return run, lines
 

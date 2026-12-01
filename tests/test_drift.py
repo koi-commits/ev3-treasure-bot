@@ -39,7 +39,8 @@ class DriftRegressionTests(unittest.TestCase):
         for scale, (max_robot, max_tyre) in sorted(BOUNDS.items()):
             # Preserve the exact fixtures that established this smoke ratchet.
             # The measured arena and plow are exercised by the 150-run report.
-            runs = [R.run_one((seed, pl, {}, None, 0.01, scale, "config"), arena=(1236, 723))
+            runs = [R.run_one((seed, pl, {}, None, 0.01, scale, "config"), arena=(1236, 723),
+                              lab_calibration=False)
                     for pl in R.PLACEMENTS for seed in range(4)]
             for r in runs:
                 self.assertNotEqual(r["result"], "(no result)", (scale, r["placement"], r["seed"]))

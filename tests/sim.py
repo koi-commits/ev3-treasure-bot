@@ -97,6 +97,13 @@ FLOOR = {"refl": 3.3, "rgb": (5, 5, 5)}
 WHITE = {"refl": 33.2, "rgb": (24, 23, 22)}
 RED_MARK = {"refl": 22.6, "rgb": (20, 7, 6)}       # Synthetic, above the floor/line midpoint.
 BLUE_MARK = {"refl": 12.0, "rgb": (5, 8, 16)}
+RIGHT_REFLECTION = (4.3, 78.5)
+LAB_TURN_BIAS_DEG = 1.35  # Positive in DriveBase coordinates (clockwise).
+
+
+def effective_turn_axle(rate):
+    fraction = max(0.0, min(1.0, (abs(rate) - 90.0) / 50.0))
+    return 103.7 - fraction * 8.0
 
 
 class SimTimeout(Exception):
@@ -156,7 +163,7 @@ class Sim:
                  legacy_objects=False, sensor_lat=None, battery_mv=7480,
                  battery_events=(), gyro_drift_dpm=1.0, gyro_noise=0.5,
                  touch_eps=1.0, odo_angle_noise=0.08, right_sensor=None, turn_slip_sd=0.0,
-                 carry_walk_deg=0.0):
+                 carry_walk_deg=0.0, lab_turns=False):
         self.W, self.H, self.band = W, H, band
         self.outside = FLOOR if outside == "floor" else WHITE
         self.x, self.y, self.th = start
@@ -231,6 +238,8 @@ class Sim:
         # N(0, turn_slip_sd)，真实转角 = 编码器转角 × (1 + 误差)。默认 0（旧测试不变）。
         self.turn_slip_sd = turn_slip_sd
         self.turn_slip = 0.0
+        self.lab_turns = lab_turns
+        self.inplace_accel = turn_accel
         # 推着轮胎时的额外打滑：触碰按着时航向随机游走，每 100 mm 行程 sd carry_walk_deg（默认 0）。
         self.carry_walk_deg = carry_walk_deg
         self._slip_rng = _Random(seed * 104729 + 7) if (turn_slip_sd or carry_walk_deg) else None
@@ -274,7 +283,11 @@ class Sim:
             for i in range(3):
                 rgb[i] += s["rgb"][i]
         n = len(pts)
-        return refl / n, [c / n for c in rgb]
+        refl /= n
+        if which == 1:
+            black, white = RIGHT_REFLECTION
+            refl = black + (refl - FLOOR["refl"]) * (white - black) / (WHITE["refl"] - FLOOR["refl"])
+        return refl, [c / n for c in rgb]
 
     def read_sensor(self, kind, which=0):
         self.reads += 1
@@ -294,10 +307,11 @@ class Sim:
         raise NotImplementedError(kind)
 
     # ---------------------------------------------------------- commands
-    def cmd_drive(self, v, w):
+    def cmd_drive(self, v, w, turn_accel=None):
         self.man = None
         self.stop_mode = None
         self.cmd_v, self.cmd_w = float(v), float(w)
+        self.inplace_accel = self.turn_accel if turn_accel is None else turn_accel
 
     def cmd_stop(self, mode="coast"):
         """Pybricks: stop()=滑行(coast)，brake()=被动制动，hold()=主动保持。都不是瞬间停。"""
@@ -309,9 +323,16 @@ class Sim:
         self.stop_mode = None
         self.man = {"kind": "d", "start": self.dist_acc, "target": mm, "speed": abs(speed)}
 
-    def cmd_turn(self, deg, rate):
-        if self._slip_rng is not None and self.turn_slip_sd:
-            self.turn_slip = self._slip_rng.gauss(0, self.turn_slip_sd)
+    def cmd_turn(self, deg, rate, turn_accel=None):
+        slip = self._slip_rng.gauss(0, self.turn_slip_sd) if self.turn_slip_sd else 0.0
+        if self.lab_turns and abs(deg) >= LAB_TURN_BIAS_DEG:
+            # Use the measured effective track at the commanded rate. Spread
+            # the signed yaw bias over the encoder span so interrupted turns
+            # accumulate only the fraction that was actually driven.
+            slip += 103.7 / effective_turn_axle(rate) - 1.0
+            slip += LAB_TURN_BIAS_DEG * self.ts / deg
+        self.turn_slip = slip
+        self.inplace_accel = self.turn_accel if turn_accel is None else turn_accel
         self.stop_mode = None
         self.man = {"kind": "a", "start": self.ang_acc, "target": deg, "speed": abs(rate)}
 
@@ -432,7 +453,7 @@ class Sim:
             self.man = None
             self.w = 0.0
             return 0.0, 0.0
-        sp = min(m["speed"], math.sqrt(2 * self.turn_accel * rem) + 3)
+        sp = min(m["speed"], math.sqrt(2 * self.inplace_accel * rem) + 3)
         return 0.0, math.copysign(sp, m["target"])
 
     def _blocked(self, nx, ny, nth):
@@ -452,7 +473,7 @@ class Sim:
             dw = dec * dt
         else:
             dv = self.accel * dt
-            dw = self.turn_accel * dt
+            dw = self.inplace_accel * dt
         v0 = self.v
         self.v += max(-dv, min(dv, tv - self.v))
         self.w += max(-dw, min(dw, tw - self.w))

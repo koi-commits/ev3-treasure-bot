@@ -103,7 +103,7 @@ def scenario(seed, placement, arena=LAB_ARENA, paper="wall"):
     return start, tyre, mk, odo
 
 
-def run_one(args, arena=LAB_ARENA):
+def run_one(args, arena=LAB_ARENA, lab_calibration=True):
     width, height = arena
     seed, placement, overrides, log_dir = args[:4]
     geom_mode = args[6] if len(args) > 6 else GEOM_MODE
@@ -115,7 +115,7 @@ def run_one(args, arena=LAB_ARENA):
     from harness import press_right, run_script
     from sim import Sim
     start, tyre, mk, odo = scenario(seed, placement, arena, paper)
-    odo["turn_slip_sd"] = slip
+    odo.update(turn_slip_sd=slip, lab_turns=lab_calibration)
     if odo_scale is not None:
         odo["odo_dist_scale"] = odo["odo_turn_scale"] = odo_scale
     inside = E.marker_inside_rect(mk, width, height)
@@ -137,6 +137,13 @@ def run_one(args, arena=LAB_ARENA):
             track.append((round(sim.x), round(sim.y), round(o["x"]), round(o["y"])))
     s.step_hook = hook
     c = E.rgb_cfg(MISSION_MODE="full", MISSION_MAX_MS=900000)
+    if lab_calibration:
+        c["SENSE_MODE"] = "dual"
+    else:
+        # Keep pre-lab behavior for regression fixtures whose exact trajectories
+        # were pinned with the original DriveBase mock and RGB sample timing.
+        c.update(TURN_RATE=150, TURN_ACCEL=750, WHEEL_DIAMETER_MM=55.5,
+                 AXLE_TRACK_MM=104.0, GRID_TURN_RETREAT_MM=240.0, GRID_BLIND_RETREAT_MM=float("inf"))
     c.update(E.SIM_GEOM, ARENA_INTERIOR_W_MM=width, ARENA_INTERIOR_H_MM=height)
     c.update(lab)
     c.update(overrides)

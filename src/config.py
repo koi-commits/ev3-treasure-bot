@@ -52,8 +52,8 @@ GEARS = None                    # [TBD] v3 官方底座看着是直连，未拆�
 #    axle_track:     转不够   -> 调大；转过头 -> 调小
 #    先调 wheel_diameter，再调 axle_track。
 # ============================================================
-WHEEL_DIAMETER_MM = 55.5        # [TBD] Pybricks Robot Educator 示例值，未在 v3 实物上量
-AXLE_TRACK_MM = 104.0           # [TBD] 同上（两轮触地点中心距）；probe_new_hw.py c 段可修正
+WHEEL_DIAMETER_MM = 54.7        # Measured effective diameter, mm
+AXLE_TRACK_MM = 103.7           # Measured effective track at 90 deg/s, mm
 GEOMETRY_CONFIRMED = False
 
 # ============================================================
@@ -77,9 +77,11 @@ SAMPLE_PERIOD_MS = 50           # 采样周期
 STATS_WINDOW = 20               # 滑动窗口样本数
 CAL_SAMPLES = 30                # 标定时每个表面取样数
 
-# ↓ 2026-11-17 换底盘后传感器位置/离地高度全变，下面两个数字全部失效，只当起点保留。
-BLACK_REFLECTION = 0.7          # [TBD - invalidated by chassis rebuild 2026-11-17]
-WHITE_REFLECTION = 12.0         # [TBD - invalidated by chassis rebuild 2026-11-17]
+# Lab reflection calibration for the current sensor mounting.
+BLACK_REFLECTION = 3.3          # S3 left
+WHITE_REFLECTION = 33.2
+RIGHT_BLACK_REFLECTION = 4.3     # S4 right
+RIGHT_WHITE_REFLECTION = 78.5
 COLOR_CONFIRMED = False         # 重跑 calibrate.py / probe_live.py 后再改 True
 # 场地实测（src/probe_live.py，2026-11-03，手推过白边 30s）：
 #   low20=0.7  high20=11.5  span=10.7  —— 黑白分离 ~16 倍，过渡在 0.5s 内完成（很陡）
@@ -103,7 +105,8 @@ LOW_BATTERY_MV = 7000           # 低于此电压给出警告；低电量会让�
 # ============================================================
 DRIVE_SPEED = 120               # mm/s，巡线巡航速度
 DRIVE_SLOW = 70                 # mm/s，靠近边界/找目标时的慢速
-TURN_RATE = 120                 # deg/s，原地转
+TURN_RATE = 90                  # Mission in-place turns, deg/s
+TURN_ACCEL = 200                # Mission in-place turns, deg/s²
 
 # ---- 触边转向式沿边巡线（bang-bang，实测更不容易冲出白边）----
 # 实测 2026-11-03：纯比例控制在 70mm/s 下会"扫到白边→转向→仍冲出去"，
@@ -403,16 +406,18 @@ ARENA_INTERIOR_H_MM = 723
 
 
 # ------------------------------------------------------------
-def black_white_threshold():
+def black_white_threshold(right=False):
     """黑白阈值 = 两者中点。未标定时返回 None，调用方必须处理。"""
-    if BLACK_REFLECTION is None or WHITE_REFLECTION is None:
+    black = RIGHT_BLACK_REFLECTION if right else BLACK_REFLECTION
+    white = RIGHT_WHITE_REFLECTION if right else WHITE_REFLECTION
+    if black is None or white is None:
         return None
-    return (BLACK_REFLECTION + WHITE_REFLECTION) / 2
+    return (black + white) / 2
 
 
-def edge_threshold():
+def edge_threshold(right=False):
     """边界阈值：优先用标定值，否则退回默认值。"""
-    t = black_white_threshold()
+    t = black_white_threshold(right)
     return t if t is not None else DEFAULT_EDGE_THRESHOLD
 
 
@@ -538,3 +543,6 @@ GRID_REANCHOR_ROTATE = True    # 对线测出的航向误差同时用来把本�
 GRID_LOC_SQUARE_MAX_DEG = 35.0 # 定位阶段对线可接受的航向修正上限（10% 转角误差下一次 90° 转向就差 9-10°）
 
 GRID_MARKER_FIRST = False      # Search for paper before seating the tyre in full grid mode.
+
+GRID_TURN_RETREAT_MM = 120.0    # Total retreat while seeking clearance for one localized turn.
+GRID_BLIND_RETREAT_MM = 160.0   # Net reverse travel allowed without a new line anchor, mm.

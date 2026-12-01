@@ -48,6 +48,7 @@ class Sensing:
         self.color_right = color_right
         self.mode = mode if mode is not None else config.SENSE_MODE
         self.refl_thr = config.edge_threshold()
+        self.refl_thr_right = config.edge_threshold(right=True)
         self.rgb_thr = config.RGB_EDGE_BRIGHT
         self.clf = build_classifier()
         self.markers = tuple(n for n in config.SIGNATURES if n not in ("floor", "white"))
@@ -59,14 +60,14 @@ class Sensing:
             raise ValueError("SENSE_MODE needs calibrate_marker.py results in config")
 
     def describe(self):
-        return "mode={} refl_thr={} rgb_thr={} markers={} sensors={}".format(
-            self.mode, self.refl_thr, self.rgb_thr, self.markers,
+        return "mode={} refl_thr={} refl_thr_right={} rgb_thr={} markers={} sensors={}".format(
+            self.mode, self.refl_thr, self.refl_thr_right, self.rgb_thr, self.markers,
             2 if self.color_right is not None else 1)
 
     async def read(self):
-        s = await self._read_one(self.color, self.debounce)
+        s = await self._read_one(self.color, self.debounce, self.refl_thr)
         if self.color_right is not None:
-            s.right = await self._read_one(self.color_right, self.debounce_r)
+            s.right = await self._read_one(self.color_right, self.debounce_r, self.refl_thr_right)
             if s.marker is None and s.right.marker is not None:
                 s.marker = s.right.marker
                 s.marker_side = 1
@@ -76,11 +77,11 @@ class Sensing:
             s.marker_side = 0
         return s
 
-    async def _read_one(self, color, debounce):
+    async def _read_one(self, color, debounce, threshold):
         s = Sample()
         if self.mode == "reflection":
             s.refl = await color.reflection()
-            s.white = s.refl > self.refl_thr
+            s.white = s.refl > threshold
             s.label = "white" if s.white else "floor"
             return s
 
@@ -100,7 +101,7 @@ class Sensing:
 
         is_marker = s.label in self.markers
         if self.mode == "dual":
-            s.white = (s.refl > self.refl_thr) and not is_marker
+            s.white = (s.refl > threshold) and not is_marker
         elif s.label == "white":
             s.white = True
         elif s.label is None and self.rgb_thr is not None:
