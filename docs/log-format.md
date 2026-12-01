@@ -19,7 +19,7 @@ spaces, one event per line.
   squaring during localization, about 25 s after start.
 * x and y run along the two walls, **positive into the arena**, right-handed
   (counter-clockwise from +x to +y seen from above), in **mm**. So the arena interior is
-  roughly `[0, ~1236] x [0, ~723]`, but which wall is x depends on where the robot started:
+  roughly `[0, ~1100] x [0, ~730]`, but which wall is x depends on where the robot started:
   read `ARENA` for the extent.
 * Heading: degrees, **counter-clockwise from +x** (math convention), -180..180.
 * The frame is fixed once defined. Later odometry corrections (line squaring, side-wall
@@ -49,13 +49,10 @@ start, +y = its left, heading counter-clockwise from +x.
 | `DELIVERED <t_ms> <x_mm> <y_mm>` | push to the target finished, just before reversing away | estimated tyre centre (robot's belief, not verified) |
 | `EXIT <t_ms> <reason...>` | end of the mission (all modes, whenever `GRID_LOG = True`) | `reason` = rest of the line, e.g. `DELIVERED (unverified, check by eye)`, `END object not found`, `ABORT ('mission timeout',)` |
 
-Timing: event lines are queued (at most `GRID_LOG_QUEUE` = 64) and printed at most
-`GRID_LOG_LINES_PER_TICK` = 2 per 50 ms control period, at the start of the period (after the
-previous drive command, before the next sensor sample), so a slow terminal cannot sit
-between a boundary reading and the brake. Lines can therefore appear up to a few hundred
-ms after their `t_ms`; sort by `t_ms`. The queue is flushed completely only while the
-robot stands still (when the frame is made, and at exit). If the queue ever overflowed,
-the oldest lines were dropped and `LOGDROP <n>` is printed before `COVERAGE`.
+Event lines share a bounded queue (`GRID_LOG_QUEUE`, 64 lines). The robot flushes it
+at motion stops, such as the end of a turn, straight, or lane, and at mission exit.
+A line's timestamp is its observation time. If the queue fills, it drops routine
+pose and trace lines first. `LOGDROP <n>` gives the total number dropped.
 
 Extra lines (optional to read):
 

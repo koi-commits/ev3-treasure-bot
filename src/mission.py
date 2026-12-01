@@ -218,8 +218,12 @@ def touch_irq():
 
 def ev(*args):
     """事件日志：终端带时间戳，屏幕只显示内容。"""
-    print("[{:6d}]".format(ctx.now()), *args)
-    ev3.screen.print(*args)
+    prefix = "[{:6d}]".format(ctx.now())
+    if getattr(ctx, "grid", False):
+        emit(prefix, *args)
+    else:
+        print(prefix, *args)
+        ev3.screen.print(*args)
 
 
 def load_sum():
@@ -393,10 +397,6 @@ async def square_on_line(target):
 
 async def tick():
     """每个循环周期调用一次：读传感器、更新里程计、堵转计时、触碰/色标记录、超时检查。"""
-    if ctx.out_q:
-        # v4 telemetry: the previous decision and drive command are already
-        # out; print at most GRID_LOG_LINES_PER_TICK queued lines, then sample.
-        flush_log(config.GRID_LOG_LINES_PER_TICK)
     s = await ctx.sense.read()
     await odom_update()
     ctx.n += 1
@@ -452,11 +452,11 @@ async def tick():
             ctx.captured = True
             if ctx.marker_first:
                 ctx.touch_point = seat_point()
-                touch_interrupt = ctx.touch_irq
-                if touch_interrupt:
-                    drive.brake()
+            touch_interrupt = ctx.touch_irq
+            if touch_interrupt:
+                drive.brake()
             ev("touch captured")
-            if not touch_interrupt:
+            if not ctx.marker_first:
                 touch_irq()
     else:
         ctx.pressed_n = 0
@@ -473,7 +473,7 @@ async def tick():
                     if ctx.grid:
                         log_red(p)
 
-    if touch_interrupt:
+    if touch_interrupt and ctx.marker_first:
         touch_irq()
 
     # ---- 轨迹（给 edge_probe 的定轴用；滚动保留最近 240 个 tick）----
@@ -490,7 +490,8 @@ async def tick():
             ctx.finish_pose = (o.x, o.y, o.heading)
             side = s.marker_side if s.marker_side is not None else 0
             ctx.finish_pt = ahead(o.x, o.y, o.heading, SPOTS[side][0], SPOTS[side][1])
-            ev3.speaker.beep(1200, 80)
+            if not ctx.grid:
+                ev3.speaker.beep(1200, 80)
     ctx.last_marker = s.marker
 
     if ctx.now() >= ctx.next_trace:
@@ -585,8 +586,8 @@ async def _settle(timeout_ms):
                     ctx.captured = True
                     if ctx.marker_first:
                         ctx.touch_point = seat_point()
-                        if ctx.touch_irq:
-                            drive.brake()
+                    if ctx.touch_irq:
+                        drive.brake()
                     ev("touch captured (manoeuvre)")
                     touch_irq()
             else:
@@ -2322,17 +2323,23 @@ def emit(*parts):
     and the decision taken on it."""
     q = ctx.out_q
     if len(q) >= config.GRID_LOG_QUEUE:
-        q.pop(0)
+        drop = 0
+        for i in range(len(q)):
+            tag = q[i][0]
+            if tag == "POSE" or tag.startswith("  trace"):
+                drop = i
+                break
+        q.pop(drop)
         ctx.log_drops += 1
     q.append(parts)
 
 
-def flush_log(n=None):
-    """Print up to n queued lines (all when n is None: robot stopped)."""
+def flush_log():
+    """Print queued telemetry while the robot is stopped."""
     q = ctx.out_q
-    k = len(q) if n is None else min(n, len(q))
-    for _ in range(k):
-        print(*q.pop(0))
+    for parts in q:
+        print(*parts)
+    q.clear()
 
 
 def frame_xy(x, y):
@@ -2608,6 +2615,7 @@ async def grid_straight(mm, speed=None):
         await wait(PERIOD)
     drive.brake()
     await odom_update()
+    flush_log()
     return d
 
 
@@ -2637,6 +2645,7 @@ async def grid_turn_to(target):
             if turn_ok(h, cand, allow):
                 ctx.white_backoff = None
                 await rotate(cand)
+                flush_log()
                 return "ok"
         back = min(40.0, rear_room())
         if back < 5.0:
@@ -3356,6 +3365,7 @@ async def grid_lanes(F, G, gs, end_side):
                 ctx.lane_n += 1        # controller state (squaring cadence)
                 log_lane(F, G, gs, off, end_side)
                 r = await grid_run_lane(F, G, gs, off, end_side)
+                flush_log()
                 ev("lane {} F{} off {:.0f} -> {}".format(k, F, off, r))
         except TouchInterrupt:
             if not ctx.finding_marker:
@@ -4101,6 +4111,7 @@ async def grid_marker_scan(legs=9):
                     ctx.lane_n += 1
                     log_lane(F, k, side, off, end_side)
                     r = await grid_run_lane(F, k, side, off, end_side)
+                    flush_log()
             except TouchInterrupt:
                 r = "capture"
             ev("marker scan leg", leg, r, marker_center())
@@ -4493,8 +4504,9 @@ async def main():
             print(tag, t, int(x), int(y))
         ctx.pose_buf = []
         ctx.log_buf = []
+    if ctx.grid:
+        flush_log()
     if ctx.grid_log:
-        flush_log()                     # stopped: print whatever is still queued
         if ctx.log_drops:
             print("LOGDROP", ctx.log_drops)
         log_coverage()

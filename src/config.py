@@ -522,7 +522,6 @@ GRID_SLOW_ZONE_MM = 0.001       # 离围栏最后这么远内减速（150 时 50
 GRID_SLOW_SPEED = 30.0          # 减速到这个速度（mm/s）
 GRID_TOUCH_INTERRUPT = True     # 定位/车道/换道/原地转/对线中触碰一确认：立即刹车，转入捕获/交付
 GRID_LOG_QUEUE = 64             # 遥测行队列上限（满了丢最旧的，结束时打印 LOGDROP n）
-GRID_LOG_LINES_PER_TICK = 2     # 每个周期最多打印几行（在上一周期的指令发出之后、本周期读传感器之前）
 GRID_PUSH_PRESSED_FRAC = 0.8    # 最后一推：首次接触后至少这么多周期触碰按着，否则 DELIVERY_UNCONFIRMED
 GRID_ALONG_TOL_MM = 30.0        # 最后一推结束：轮胎估计沿墙偏离纸中心的容许（实际用 max(这个, 纸宽/2 - 25)）
 GRID_CONFIRM_TOL_MM = 25.0      # 放下后慢慢回推：触碰应在轮胎估计位置 ± 这么多处再次按下（否则未确认）
