@@ -5,6 +5,73 @@ touch S1 at the plow apex, colour S3 left 67/32 mm for line work, colour S4 righ
 plow front 143 mm). Everything below is **simulation**: nothing here has run on the robot.
 It is all behind `config.SEARCH_STRATEGY = "grid"`; `"v3"` restores the previous search.
 
+## Fix round 2 (Codex review of PR #11), 2026-12-01 — status
+
+Same 150 scenarios (50 seeds × centre / near edge / corner, 1 % turn slip), report now also
+breaks failures down by phase (`python tests/sweep_report.py`).
+
+| step (commit) | delivered | tyre pushed out | never touched | robot out | claimed, not on paper | DELIVERY_UNCONFIRMED | marker never found |
+|---|---|---|---|---|---|---|---|
+| start of round (PR as opened) | 39 | 26 | 4 | 4 | 15 | – | 15 |
+| checkpoint: phase labels, new flags off, lane fence along the lane heading | 31 | 34 | 3 | 2 | 19 | – | 15 |
+| Codex #1 localization retry / #5 read-only logging / #6 telemetry queue | (no intended motion change; not re-measured) | | | | | | |
+| Codex #4 confirmed delivery | 26 | 37 | 3 | 2 | 14 | 4 | 13 |
+| Codex #2 blocked turns, squaring cap, touch interrupt ON | 27 | 34 | 4 | 3 | 16 | 1 | 16 |
+| Codex #3 brake-first, footprint check (current) | **26** | **32** | 5 | **1** | 12 | 5 | 22 |
+
+Tyre pushed out by phase (current): wall-measurement traverse 12, lane change 7, lane 3,
+lane-end squaring 3, marker scan 3, other 4.
+
+Odometry drift (both scale errors fixed, 150 runs each; before = Codex #2 commit, after = current):
+
+| scale | delivered before → after | tyre out | never touched | robot out |
+|---|---|---|---|---|
+| 0.90 | 1 → 1 | 22 → 24 | 50 → 51 | 2 → 4 |
+| 0.95 | 2 → 3 | 31 → 37 | 21 → 21 | 5 → 6 |
+| 1.05 | 1 → 1 | 36 → 30 | 35 → 35 | 20 → 21 |
+| 1.10 | 0 → 0 | 32 → 29 | 49 → 49 | 44 → 41 |
+
+**The sweep does not survive a 5 % calibration error**: everything depends on
+`WHEEL_DIAMETER_MM` / `AXLE_TRACK_MM` being right to ~1 % (lab: calibrate_geometry.py first).
+`tests/test_drift.py` pins the current safety at these scales as a ratchet (12 fixed runs each).
+A 360° turn calibration on W1 (`GRID_TURN_CAL`) was tried: with 1 % random slip per turn a
+single turn measures the slip, not the scale (±3.6°), so it is off.
+
+Measured and left off: two-wall localization (`GRID_LOC_WALLS = 2`: 19 delivered / 17 out /
+1 robot out, but 36 marker misses); slow zone before lines (`GRID_SLOW_ZONE_MM = 150`: 28 vs 27
+delivered, but together with the touch interrupt it fails the existing 3/8 full-mode contract
+test, which was not loosened).
+
+Not done in this round (in priority order): Codex #8 CAPTURE events in capture/sweep mode,
+paper size as `PAPER_W_MM` / `PAPER_H_MM` + minimum paper size always found, both-sensor red
+check, corner slide-out, plot_run / summarize_runs PNGs in the PR, Codex #7 held-out seed set
+and single-wheel crossing metric.
+
+## Lab test list, session 2 (checks of the simulator's assumptions)
+
+Run each with `MISSION_MODE = "sweep"` or by hand; write the result into `docs/run-sheet-v3.csv`.
+
+1. **Off-centre tyre on a turn.** Put the tyre in the plow 10–20 mm off-centre (touch pressed),
+   drive an arc to the side *away from* the tyre (40 mm/s at 35 °/s, then 70 mm/s at 35 °/s),
+   5 tries each side. Does it slide out of the V before 90°? (Sim: yes, always; that is why
+   delivery uses straight pushes. If not on the robot, `CAPTURE_STOP_SEARCH = True` and arcs
+   become usable.)
+2. **Where the touch presses.** Push the tyre straight in at lateral 0, 10, 20, 30, 40 mm:
+   at which tyre-centre distance from the axle does S1 press, and does a tyre at 20–40 mm
+   wedge on an arm without pressing? Measure `OBJ_LEAD_MM` (expected 85–105).
+3. **Squaring at a lane end.** Lane toward a wall with a tyre 50 mm in front of the line,
+   once in the plow mouth and once at a plow side-wall tip. With `GRID_SQUARE_EVERY = 1`:
+   does the squaring creep push it over the line? Measure the plow overhang when both spots
+   see the line (sim: 76 mm).
+4. **Turn-error learning after 10 lanes.** Empty arena, `MISSION_MODE = "sweep"`, note
+   `turn_k` in the SUMMARY and measure by tape the lane positions of lanes 1, 5, 10 at both
+   ends (planned spacing 80 mm). Repeat with `GRID_LEARN_TURN_SCALE = False`. Drift > 30 mm
+   at lane 10 means the calibration (AXLE_TRACK_MM) is not good enough for this strategy.
+5. **Random turn slip.** 10 × `rotate(360)` on the spot, squaring on a line before and after
+   each: sd of the error (sim assumes 1 % = 3.6° per 360°).
+6. **Telemetry timing.** Run `sweep` with the terminal connected and with `GRID_LOG = False`:
+   compare the stop distance at lane ends (log lines are queued, ≤ 2 per 50 ms tick).
+
 ## How to reproduce
 
 ```
