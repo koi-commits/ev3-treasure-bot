@@ -271,12 +271,17 @@ class CaptureEventTests(unittest.TestCase):
 
 
 class MarkerFirstTests(unittest.TestCase):
-    def test_deferred_touch_then_interior_delivery(self):
+    def interior_run(self, placement, seed):
         import tempfile
         with tempfile.TemporaryDirectory() as tmp:
-            args = (0, "corner", {"GRID_MARKER_FIRST": True}, tmp, 0.01, None, "lab", "interior")
+            args = (seed, placement, {"GRID_MARKER_FIRST": True}, tmp,
+                    0.01, None, "lab", "interior")
             run = R.run_one(args)
-            log = pathlib.Path(tmp, "corner_00.log").read_text().splitlines()
+            lines = pathlib.Path(tmp, "%s_%02d.log" % (placement, seed)).read_text().splitlines()
+        return run, lines
+
+    def test_deferred_touch_then_interior_delivery(self):
+        run, log = self.interior_run("near_edge", 7)
         capture = next(i for i, line in enumerate(log) if line.startswith("CAPTURE "))
         red = next(i for i, line in enumerate(log) if line.startswith("RED "))
         delivery = next(i for i, line in enumerate(log) if line.startswith("DELIVERED "))
@@ -284,6 +289,8 @@ class MarkerFirstTests(unittest.TestCase):
         self.assertLess(red, delivery)
         self.assertTrue(run["delivered"], run["result"])
         self.assertFalse(run["robot_out"])
-        # A single tick can contribute two separated hits, one per spot.
+
+    def test_both_spots_contribute_red_hits(self):
+        _, log = self.interior_run("centre", 3)
         red_times = [line.split()[1] for line in log if line.startswith("RED ")]
         self.assertLess(len(set(red_times)), len(red_times))

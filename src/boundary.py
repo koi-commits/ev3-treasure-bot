@@ -167,14 +167,16 @@ class Arena(Boundary):
         self.short = min(width, height)
         self.dim = [None, None]
         self.known = [[False, False], [False, False]]
+        self.measured = [[False, False], [False, False]]
 
     def observe(self, point, heading):
         """No-op: grid walls only come from explicit squaring (set_wall)."""
         return
 
-    def set_wall(self, k, side, value):
+    def set_wall(self, k, side, value, measured=True):
         self.bounds[k][side] = value
         self.known[k][side] = True
+        self.measured[k][side] = measured
         lo, hi = self.bounds[k]
         if lo is not None and hi is not None:
             self.dim[k] = hi - lo

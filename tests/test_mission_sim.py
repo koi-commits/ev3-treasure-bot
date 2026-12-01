@@ -144,7 +144,10 @@ class TestFull(unittest.TestCase):
 
     def test_full_interior_objects(self):
         import evaluate as E
-        runs = [E.run_one(i, mode="full") for i in range(8)]
+        # This fixture's synthetic arena is 1200 × 900. Give localization a
+        # matching prior now that it rejects implausible measured dimensions.
+        cfg = dict(ARENA_INTERIOR_W_MM=E.W, ARENA_INTERIOR_H_MM=E.H)
+        runs = [E.run_one(i, mode="full", cfg=cfg) for i in range(8)]
         results = [r["result"] for r in runs]
         delivered = sum(1 for r in runs if r["success"])
         # v3 契约（2026-11-18 红纸模型）：
