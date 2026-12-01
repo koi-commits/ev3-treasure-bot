@@ -1,0 +1,202 @@
+"""sweep_report.py - generality report for the treasure search (full mode).
+
+    python tests/sweep_report.py [--seeds 50] [--json out.json] [--logs DIR]
+                                 [--placements centre,near_edge,corner] [KEY=VALUE ...]
+
+Tyre and red marker are placed ANYWHERE, split by tyre placement:
+  centre     tyre centre >= 150 mm from every line
+  near_edge  tyre centre 40-100 mm from one line, >= 150 mm from the others
+  corner     tyre centre 40-100 mm from two lines
+The 150 mm red paper lies on a random wall at a random position along it (corners
+included). The robot starts anywhere >= 150 mm inside, random heading. Each seed
+also draws a wheel-diameter / axle-track calibration error of up to +-1 % (no gyro:
+the heading comes from wheel odometry), so lane drift is part of the test.
+
+Ground truth only (the controller never sees it):
+  delivered      tyre centre on the inside part of the paper and not out
+  pushed_out     tyre centre beyond the outer edge of the white line
+  never_touched  robot never moved the tyre at all
+  robot_out      both wheels beyond the white line at the same instant
+  time           median mission time (all runs / delivered runs)
+KEY=VALUE overrides src/config.py (python literal), e.g. LANE_SPACING_MM=80.
+"""
+import argparse
+import ast
+import json
+import math
+import os
+import random
+import sys
+from multiprocessing import Pool
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+for _p in (os.path.join(HERE, "mock"), HERE, os.path.join(HERE, "..", "src")):
+    if _p not in sys.path:
+        sys.path.insert(0, _p)
+
+import config as _cfg  # noqa: E402
+
+AW = int(_cfg.ARENA_INTERIOR_W_MM)
+AH = int(_cfg.ARENA_INTERIOR_H_MM)
+TIRE_R = float(_cfg.TIRE_RADIUS_MM)      # 33.5 mm: flat LEGO tyre 67 mm
+MARKER_SIDE = 150.0
+PLACEMENTS = ("centre", "near_edge", "corner")
+BASE = 51000
+
+
+def _tyre(rng, placement):
+    if placement == "centre":
+        return rng.uniform(150, AW - 150), rng.uniform(150, AH - 150)
+    if placement == "near_edge":
+        d = rng.uniform(40, 100)
+        side = rng.randint(0, 3)
+        if side == 0:
+            return rng.uniform(150, AW - 150), d
+        if side == 1:
+            return rng.uniform(150, AW - 150), AH - d
+        if side == 2:
+            return d, rng.uniform(150, AH - 150)
+        return AW - d, rng.uniform(150, AH - 150)
+    dx, dy = rng.uniform(40, 100), rng.uniform(40, 100)
+    return (dx if rng.random() < 0.5 else AW - dx), (dy if rng.random() < 0.5 else AH - dy)
+
+
+def scenario(seed, placement):
+    """Deterministic scenario for (seed, placement): start, tyre, marker, odometry error."""
+    from sim import rect_arena_marker
+    rng = random.Random(BASE + 1000 * PLACEMENTS.index(placement) + seed)
+    while True:
+        start = (rng.uniform(150, AW - 150), rng.uniform(150, AH - 150),
+                 rng.uniform(0, 2 * math.pi))
+        where = rng.choice(["right", "top", "left", "bottom"])
+        length = AH if where in ("right", "left") else AW
+        along = rng.uniform(MARKER_SIDE / 2.0, length - MARKER_SIDE / 2.0)
+        offset = rng.uniform(-MARKER_SIDE / 4.0, MARKER_SIDE / 4.0)
+        mk = rect_arena_marker(AW, AH, where, side_mm=MARKER_SIDE, offset=offset, along=along)
+        tx, ty = _tyre(rng, placement)
+        mx, my = (mk[0] + mk[2]) / 2.0, (mk[1] + mk[3]) / 2.0
+        # Physically distinct: the tyre is not on the paper and not under the robot.
+        if math.hypot(tx - mx, ty - my) < MARKER_SIDE / 2.0 + TIRE_R + 60:
+            continue
+        if math.hypot(tx - start[0], ty - start[1]) < 230:
+            continue
+        break
+    odo = dict(odo_dist_scale=rng.uniform(0.99, 1.01), odo_turn_scale=rng.uniform(0.99, 1.01))
+    tyre = {"x": tx, "y": ty, "r": TIRE_R, "load": 20}
+    return start, tyre, mk, odo
+
+
+def run_one(args):
+    seed, placement, overrides, log_dir = args
+    import evaluate as E
+    from diagnostics_v3 import Diagnostics
+    from harness import press_right, run_script
+    from sim import Sim
+    start, tyre, mk, odo = scenario(seed, placement)
+    inside = E.marker_inside_rect(mk, AW, AH)
+    s = Sim(W=AW, H=AH, start=start, seed=seed, buttons=press_right(), markers=[mk],
+            objects=[tyre], max_ms=910000, **odo)
+    diag = Diagnostics(s)
+    track = []
+
+    def hook(sim):
+        diag.step(sim)
+        if int(sim.t) % 100 == 0:
+            o = sim.objects[0]
+            track.append((round(sim.x), round(sim.y), round(o["x"]), round(o["y"])))
+    s.step_hook = hook
+    c = E.rgb_cfg(MISSION_MODE="full", MISSION_MAX_MS=900000)
+    c.update(E.SIM_GEOM)
+    c.update(overrides)
+    out, s = run_script("mission", s, seed=seed, allow_timeout=True, **c)
+    o = s.objects[0]
+    res = [l for l in out.splitlines() if l.startswith("result:")]
+    delivered = (inside[0] <= o["x"] <= inside[2] and inside[1] <= o["y"] <= inside[3]
+                 and not o["out"])
+    r = dict(seed=seed, placement=placement, result=res[0][8:] if res else "(no result)",
+             delivered=delivered, pushed_out=bool(o["out"]),
+             never_touched="first_push_t" not in o,
+             seated="captured_t" in o, robot_out=bool(s.robot_out),
+             t=s.t / 1000.0, coverage=diag.result()["coverage"],
+             robot_out_phase=diag.robot_out_phase,
+             object_out_phase=diag.object_phases.get(0),
+             tyre0=(round(tyre["x"]), round(tyre["y"])), tyre_end=(round(o["x"]), round(o["y"])),
+             start=(round(start[0]), round(start[1]), round(math.degrees(start[2]))),
+             marker=[round(v, 1) for v in mk[:4]],
+             err=math.hypot(o["x"] - (inside[0] + inside[2]) / 2, o["y"] - (inside[1] + inside[3]) / 2))
+    if log_dir:
+        name = os.path.join(log_dir, "%s_%02d.log" % (placement, seed))
+        with open(name, "w") as f:
+            f.write(out)
+            # Ground-truth sidecar for tools/plot_run.py (never read by the robot).
+            f.write("@TRUTH arena %d %d\n" % (AW, AH))
+            f.write("@TRUTH marker %.1f %.1f %.1f %.1f\n" % tuple(mk[:4]))
+            f.write("@TRUTH start %.1f %.1f %.4f\n" % start)
+            f.write("@TRUTH tyre0 %.1f %.1f\n" % (tyre["x"], tyre["y"]))
+            f.write("@TRUTH tyre_end %.1f %.1f %d\n" % (o["x"], o["y"], int(o["out"])))
+            for p in track[::5]:
+                f.write("@TRUTH path %d %d %d %d\n" % p)
+    return r
+
+
+def summarize(runs):
+    n = len(runs)
+    k = lambda key: sum(1 for r in runs if r[key])
+    ts = sorted(r["t"] for r in runs)
+    td = sorted(r["t"] for r in runs if r["delivered"])
+    med = lambda v: v[len(v) // 2] if v else float("nan")
+    return dict(n=n, delivered=k("delivered"), pushed_out=k("pushed_out"),
+                never_touched=k("never_touched"), robot_out=k("robot_out"),
+                median_t=med(ts), median_t_delivered=med(td),
+                coverage=sum(r["coverage"] for r in runs) / n if n else 0.0)
+
+
+def table(summaries):
+    lines = ["| placement | n | delivered | tyre pushed out | tyre never touched | robot left arena "
+             "| median time (all / delivered) | sim coverage |",
+             "|---|---|---|---|---|---|---|---|"]
+    for name, s in summaries:
+        lines.append("| %s | %d | **%d** | %d | %d | %d | %.0f / %.0f s | %.0f%% |" % (
+            name, s["n"], s["delivered"], s["pushed_out"], s["never_touched"], s["robot_out"],
+            s["median_t"], s["median_t_delivered"], 100 * s["coverage"]))
+    return "\n".join(lines)
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--seeds", type=int, default=50)
+    ap.add_argument("--json")
+    ap.add_argument("--logs")
+    ap.add_argument("--jobs", type=int, default=os.cpu_count() or 1)
+    ap.add_argument("--placements", default=",".join(PLACEMENTS))
+    ap.add_argument("overrides", nargs="*")
+    a = ap.parse_args()
+    ov = {}
+    for kv in a.overrides:
+        k, v = kv.split("=", 1)
+        ov[k] = ast.literal_eval(v)
+    if a.logs:
+        os.makedirs(a.logs, exist_ok=True)
+    places = a.placements.split(",")
+    jobs = [(s, p, ov, a.logs) for p in places for s in range(a.seeds)]
+    if a.jobs > 1:
+        with Pool(a.jobs) as pool:
+            runs = pool.map(run_one, jobs, chunksize=1)
+    else:
+        runs = [run_one(j) for j in jobs]
+    sums = [(p, summarize([r for r in runs if r["placement"] == p])) for p in places]
+    sums.append(("all", summarize(runs)))
+    print(table(sums))
+    for p in places:
+        bad = [r for r in runs if r["placement"] == p and not r["delivered"]]
+        print("- %s failures: %s" % (p, ", ".join(
+            "%d:%s%s%s" % (r["seed"], "OUT " if r["pushed_out"] else "",
+                           "UNTOUCHED " if r["never_touched"] else "", r["result"][:28])
+            for r in bad)))
+    if a.json:
+        with open(a.json, "w") as f:
+            json.dump(dict(overrides=ov, summary=dict(sums), runs=runs), f, indent=1)
+
+
+if __name__ == "__main__":
+    main()

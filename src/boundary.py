@@ -148,3 +148,205 @@ class Boundary:
                 p = u*(x+front*fx-lateral*fy)+v*(y+front*fy+lateral*fx)
                 remaining = min(remaining, (wall-p)/speed)
         return remaining
+
+
+class Arena(Boundary):
+    """Rectangle in the odometry frame for the grid sweep (mission v4).
+
+    Unlike Boundary, walls are set explicitly from line squaring (never grown
+    from every white onset: a side hit while driving parallel would otherwise
+    be mistaken for the wall ahead). An unknown wall is filled from the known
+    opposite wall and the interior size along that axis: measured once both
+    walls are known, else the prior chosen with set_dim(), else the shorter
+    prior (conservative for the plow geofence).
+    """
+
+    def __init__(self, axis, width, height):
+        Boundary.__init__(self, axis, width, height)
+        self.long = max(width, height)
+        self.short = min(width, height)
+        self.dim = [None, None]
+        self.known = [[False, False], [False, False]]
+
+    def observe(self, point, heading):
+        """No-op: grid walls only come from explicit squaring (set_wall)."""
+        return
+
+    def set_wall(self, k, side, value):
+        self.bounds[k][side] = value
+        self.known[k][side] = True
+        lo, hi = self.bounds[k]
+        if lo is not None and hi is not None:
+            self.dim[k] = hi - lo
+
+    def set_dim(self, k, d):
+        if not (self.known[k][0] and self.known[k][1]):
+            self.dim[k] = d
+
+    def size(self, k):
+        if self.dim[k] is not None:
+            return self.dim[k]
+        return self.short
+
+    def limits(self, k, known_only=False):
+        lo, hi = self.bounds[k]
+        d = self.size(k)
+        if lo is None and hi is None:
+            return None, None           # no wall of this family seen yet: no fence
+        if lo is None:
+            lo = hi - d
+        if hi is None:
+            hi = lo + d
+        return lo, hi
+
+    def clearance(self, x, y, heading, front, half_width, known_only=False):
+        """Like Boundary.clearance, but walls within ~20 deg of parallel to the
+        travel direction are ignored: a lane 55 mm from a side wall has its plow
+        corner on that line, and a 1 deg drift must not read as 'wall ahead'
+        (side contact is handled by the colour guard and the rotation check)."""
+        a = -heading * pi / 180
+        fx, fy = cos(a), sin(a)
+        remaining = 1e9
+        for k in (0, 1):
+            u, v = self.axes[k]
+            speed = u * fx + v * fy
+            if -0.34 < speed < 0.34:
+                continue
+            lo, hi = self.limits(k)
+            wall = hi if speed > 0 else lo
+            if wall is None:
+                continue
+            for lateral in (-half_width, half_width):
+                p = u * (x + front * fx - lateral * fy) + v * (y + front * fy + lateral * fx)
+                r = (wall - p) / speed
+                if r < remaining:
+                    remaining = r
+        return remaining
+
+    def coord(self, k, x, y):
+        u, v = self.axes[k]
+        return u * x + v * y
+
+    def offset(self, k, side, x, y):
+        """Distance from wall (k, side) to (x, y), positive inside."""
+        w = self.limits(k)[side]
+        if w is None:
+            return 1e9
+        q = self.coord(k, x, y)
+        return w - q if side == 1 else q - w
+
+    def heading(self, k, side):
+        """DriveBase heading that points at wall (k, side) (side 1 = +axes[k])."""
+        h = self.axis - 90.0 * k
+        if side == 0:
+            h += 180.0
+        return wrap180(h)
+
+    def nearest_wall(self, x, y):
+        """(distance, k, side) of the wall closest to (x, y)."""
+        best = None
+        for k in (0, 1):
+            for side in (0, 1):
+                d = self.offset(k, side, x, y)
+                if best is None or d < best[0]:
+                    best = (d, k, side)
+        return best
+
+
+class CoverageGrid:
+    """On-board coverage map: GRID_CELL_MM cells in arena axes (bytearray)."""
+
+    def __init__(self, cell, u0, v0, nu, nv):
+        self.cell = cell
+        self.u0 = u0
+        self.v0 = v0
+        self.nu = nu
+        self.nv = nv
+        self.cells = bytearray(nu * nv)
+
+    def index(self, u, v):
+        i = int((u - self.u0) // self.cell)
+        j = int((v - self.v0) // self.cell)
+        if 0 <= i < self.nu and 0 <= j < self.nv:
+            return j * self.nu + i
+        return -1
+
+    def mark(self, u, v):
+        n = self.index(u, v)
+        if n >= 0:
+            self.cells[n] = 1
+
+    def is_marked(self, u, v):
+        n = self.index(u, v)
+        return n >= 0 and self.cells[n] == 1
+
+    def count(self, u_lo, u_hi, v_lo, v_hi):
+        """(covered, total) cells whose centres lie inside [u_lo,u_hi] x [v_lo,v_hi]."""
+        done = 0
+        total = 0
+        for j in range(self.nv):
+            v = self.v0 + (j + 0.5) * self.cell
+            if v < v_lo or v > v_hi:
+                continue
+            for i in range(self.nu):
+                u = self.u0 + (i + 0.5) * self.cell
+                if u < u_lo or u > u_hi:
+                    continue
+                total += 1
+                done += self.cells[j * self.nu + i]
+        return done, total
+
+    def rows(self, u_lo, u_hi, v_lo, v_hi):
+        """Text rows ('#' covered, '.' not), highest v first, for the given window."""
+        out = []
+        for j in range(self.nv - 1, -1, -1):
+            v = self.v0 + (j + 0.5) * self.cell
+            if v < v_lo or v > v_hi:
+                continue
+            row = ""
+            for i in range(self.nu):
+                u = self.u0 + (i + 0.5) * self.cell
+                if u < u_lo or u > u_hi:
+                    continue
+                row += "#" if self.cells[j * self.nu + i] else "."
+            out.append(row)
+        return out
+
+
+def paper_target(pts, wall_value, e, side, along_vec, side_mm, min_hits=3, reject_mm=150.0):
+    """Delivery target from red hits on one wall (all in the odometry frame).
+
+    pts: red hit points; wall_value: line coordinate along e (unit axis vector);
+    side: 1 if the wall is at the +e end. Along the wall: middle of the hit
+    extent when the paper was crossed more than once (else the mean); across:
+    half of the deepest inside red hit (the paper's inner edge is at least
+    that deep), clamped to [8, 40] mm. Returns (target_xy, inward_unit) or None.
+    """
+    if len(pts) < min_hits:
+        return None
+    sgn = -1.0 if side == 1 else 1.0
+    depth = []
+    along = []
+    for p in pts:
+        q = e[0] * p[0] + e[1] * p[1]
+        d = (q - wall_value) * sgn
+        if -side_mm <= d <= reject_mm:
+            depth.append(d)
+            along.append(along_vec[0] * p[0] + along_vec[1] * p[1])
+    if len(depth) < min_hits:
+        return None
+    a_mid = sum(along) / len(along)
+    lo = min(along)
+    hi = max(along)
+    if hi - lo > 40.0:
+        a_mid = (lo + hi) / 2.0
+    deep = max(depth)
+    t = deep / 2.0
+    if t < 8.0:
+        t = 8.0
+    if t > 40.0:
+        t = 40.0
+    inward = (sgn * e[0], sgn * e[1])
+    x = wall_value * e[0] + a_mid * along_vec[0] + t * inward[0]
+    y = wall_value * e[1] + a_mid * along_vec[1] + t * inward[1]
+    return (x, y), inward

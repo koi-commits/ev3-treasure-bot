@@ -437,3 +437,70 @@ GEOFENCE_MARGIN_MM = 20
 # room (the marker probes end at the wall with the fence off); capped.
 RECOVER_FENCE_ROOM_MM = 30.0
 RECOVER_BACKOUT_MAX_MM = 200.0
+
+# ============================================================
+# 12) Mission v4 —— 网格扫描（SEARCH_STRATEGY = "grid"），2026-12-01 离线，【未上实机】
+#     目标：轮胎 / 红纸放在场地任何位置都能找到（见 docs/sweep-generality.md）
+# ============================================================
+SEARCH_STRATEGY = "grid"        # "grid"（v4）/ "v3"（旧：edge_probe 拟合轴向 + lane_sweep）
+# 定位：第一面墙两光斑对线（直接给出轴向，不再三点拟合），再沿墙到相邻墙对线 -> 起始角。
+SQUARE_FREE_BACK_MM = 50.0      # 第一次见线后先退这么多再慢速对线
+SQUARE_FREE_CREEP_MM = 150.0    # 对线慢速前进上限（入射角 > ~50° 时只有一个光斑见线 -> 原地转 35° 再试）
+GRID_SQUARE_PASSES = 2          # 第一面墙对线次数（第二次在第一次转正之后，残差 < 1°）
+GRID_SQUARE_BACK_MM = 40.0      # 车道末端/发现墙后，对线前先退这么多
+GRID_POS_FIX_MAX_MM = 60.0      # 已知墙对线时，里程计位置沿墙法向最多修正这么多
+# 车道
+GRID_LANE_SPACING_MM = 80.0     # 仿真实测：推板捕获宽度 ±55 mm，±60..95 mm 的轮胎被车身推到 95.5 mm
+                                # -> 间距 41..110 都能在下一条车道收进来；80 留 ±15 mm 漂移余量
+GRID_EDGE_OFFSET_MM = 55.0      # 第一条/最后一条车道中心离白线内沿的距离（推板覆盖 0..110 mm；
+                                # 靠墙侧轮子在线内 3 mm，靠墙光斑在线内 23 mm，红纸大多能看见）
+GRID_CT_GAIN = 0.3              # 横向偏差 -> 航向修正（deg / mm）
+GRID_CT_MAX_DEG = 8.0
+GRID_LANE_SQUARE = True         # 车道末端（空推板）慢速对线：航向 + 沿墙法向位置修正；触碰即停
+GRID_DISCOVER_SPEED = 40.0      # 未知墙：先停在先验尺寸的围栏处，再这么慢地向前找线
+GRID_ROT_OVERHANG_MM = 10.0     # 原地转时推板前角最多越过白线内沿这么多（否则先倒车）
+GRID_BODY_BACK_MM = 80.0        # 车尾到轮轴（倒车围栏用）
+GRID_BODY_HALF_MM = 62.0
+GRID_REAR_OVERHANG_MM = -35.0   # 倒车时车尾至少留在白线内沿以内 35 mm（车尾会把靠墙的轮胎推出线）
+GRID_PASSES = 2                 # 一整遍没碰到轮胎 -> 车道转 90° 再扫一遍
+LANE_PLAN = "long_axis"         # "long_axis"：从起始角出发、车道沿长边（转向少）；"first_wall"：车道平行第一面墙
+# 捕获 / 推送
+CAPTURE_STOP_SEARCH = False     # True：捕获后色标未知 -> 带着轮胎沿墙找色标。False（默认，50 seeds 更好：39 vs 34 交付）：
+                                # 轮胎原地放下，空推板沿墙找色标，再回来直推。两种都是"捕获即停止搜索"。
+CARRY_ARC_SPEED = 40.0          # 推送中的紧弧线：40 mm/s @ 35 deg/s，R ≈ 65 mm（仿真：R 49 会掉）
+CARRY_ARC_REL_DEG = 25.0        # 目标方位偏差大于这个就走紧弧线，否则纯追踪
+CARRY_FENCE_MM = 25.0           # 推送围栏：轮胎中心离白线内沿至少这么远（推板前缘可以越线）
+CARRY_WALL_OFFSET_MM = 55.0     # 带着轮胎沿墙找色标时车体中心离线的距离
+CARRY_CORNER_ROOM_MM = 25.0     # 带轮胎沿墙到角落：轮胎围栏余量剩这么多就紧弧线转 90°
+GRID_SEAT_SPEED = 30.0          # 触碰后慢速前进确认坐稳（围栏内）
+NEAR_WALL_MM = 120.0            # 捕获点离墙这么近：先紧弧线把推送方向转向场内，再走
+LOSS_SPIRAL = True              # 推送中丢失：倒车 + 绕丢失点做小螺旋找回，再继续
+SPIRAL_R0_MM = 60.0
+SPIRAL_STEP_MM = 25.0           # 每 90° 半径增加这么多（每圈 100 mm < 捕获宽度 110 mm）
+SPIRAL_LEGS = 10
+# 日志（tools 侧的画图工具读这些行，格式见 docs/log-format.md）
+GRID_LOG = True
+POSE_LOG_MS = 200
+GRID_CELL_MM = 50
+GRID_SEAT_MM = 25.0             # 触碰后再直推这么多：让轮胎真正顶到挡板（仿真：只推 12 mm 时偏心轮胎没坐进去，一转弯就滑出）
+GRID_ALIGNED_PUSH = True        # 交付 = 放下轮胎 -> 绕到"轮胎->目标"连线后方 -> 直线推（不带着轮胎转弯）
+GRID_STAGE_MM = 150.0           # 直推前车体中心在轮胎后方 OBJ_LEAD + 这么远处站好
+GRID_STAGE_WALL_MM = 70.0       # 站位点离墙至少这么远，否则这条推送线不可行
+GRID_MISS_MM = 90.0             # 走过轮胎估计位置这么远还没碰到 = 没推到
+GRID_RELEASE_BACK_MM = 130.0    # 放下轮胎后倒车（原地转时推板角半径 154 mm 不扫到轮胎）
+GRID_AVOID_MM = 140.0           # 去站位点的直线离轮胎这么近就绕一个点
+GRID_DETOUR_MM = 220.0
+GRID_LOC_OFFSET_MM = 165.0      # 定位时沿墙走的车体中心离墙距离（推板覆盖 110..220 mm：避开 40..100 mm 的靠边/角落轮胎）
+GRID_LOC_ALL_WALLS = True       # 定位时量完四面墙（三次对线）：车道永远不需要"压线找墙"
+GRID_LOC_SIDESTEP_MM = 130.0   # 定位途中碰到轮胎：放下，换一条离墙更远的线再走
+GRID_SCAN_OFFSET_MM = 42.0      # 空推板找色标时车体中心离线距离：靠墙光斑在线内 10 mm（纸在场内部分最浅 ~18 mm 也能看见）
+GRID_TARGET_SLACK_MM = 18.0     # 交付目标深度 = (纸内沿深度 + 这个) / 2：轮胎卡在臂上时比 OBJ_LEAD 靠前约 18 mm（仿真）
+GRID_LEARN_TURN_SCALE = True    # 无陀螺：用相邻两次对线之间的转角误差在线修正转角比例（轮距误差）
+GRID_TURN_SCALE_GAIN = 0.6
+GRID_SQUARE_SIDE_MM = 160.0    # 车道末端对线只在离侧墙 >= 这么远的车道上做（角落区不做：对线爬行时推板越线 ~76 mm）
+GRID_HUG = True                 # 靠墙车道（第一条/最后一条、找色标）慢慢贴近墙直到靠墙光斑见线 -> 横向位置归零
+GRID_HUG_RATE = 0.06            # 每走 1 mm 想要的离墙距离减少这么多（500 mm 减 30 mm）
+GRID_HUG_MIN_MM = 30.0          # 车体中心离线最近这么多（光斑在线外 2 mm，必然见线；轮子在线内沿外 22 mm）
+GRID_EDGE_ENTRY_MM = 150.0     # 靠墙车道的横移最多到离墙这么远，剩下的由车道横向控制斜着切进去（推板在前）
+GRID_EDGE_CT_MAX_DEG = 15.0     # 斜切进靠墙车道的最大角度
+GRID_SIDE_TOL_MM = 90.0        # 车道中光斑见线：离侧墙估计这么近（且前方墙 > 200 mm）就当侧墙接触，横向位置归零
