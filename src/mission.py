@@ -4205,6 +4205,8 @@ async def run_grid(mode):
             ctx.touch_irq = False
             drive.brake()
             if mode == "capture":
+                p = seat_point()
+                log_xy("CAPTURE", p[0], p[1])
                 return "CAPTURED (touch, unverified)"
             # Before the start corner is known there is no frame to deliver
             # in: leave the tyre (remembered in odometry) and localize first.
@@ -4235,6 +4237,8 @@ async def run_grid(mode):
             continue
         if r == "capture":
             if mode == "sweep":
+                p = seat_point()
+                log_xy("CAPTURE", p[0], p[1])
                 return "END sweep capture marker={}".format(marker_center())
             res = await grid_capture_flow(mode)
             if res != "resume":
@@ -4379,6 +4383,17 @@ async def main():
     finally:
         # Any exception (also unexpected ones): the motors stop first.
         drive.brake()
+    if ctx.grid_log and ctx.frame is None and (ctx.pose_buf or ctx.log_buf):
+        # Codex #8: the run ended before the start corner was known. Print the
+        # buffered lines anyway, in the odometry frame (origin = start pose,
+        # +x = start heading, +y = left), announced by "FRAME odometry".
+        print("FRAME odometry")
+        for t, x, y, h in ctx.pose_buf:
+            print("POSE", t, int(x), int(y), int(wrap180(-h)))
+        for tag, t, x, y in ctx.log_buf:
+            print(tag, t, int(x), int(y))
+        ctx.pose_buf = []
+        ctx.log_buf = []
     if ctx.grid_log:
         flush_log()                     # stopped: print whatever is still queued
         if ctx.log_drops:

@@ -30,6 +30,10 @@ spaces, one event per line.
   `ARENA` line, with their original timestamps. Plot tools should sort by `t_ms` if they
   need time order.
 
+If a run ends before the start corner is known, the buffered lines are printed at exit
+after a `FRAME odometry` line, in the odometry frame: origin = start pose, +x = heading at
+start, +y = its left, heading counter-clockwise from +x.
+
 ## Lines
 
 | Line | When | Fields |
@@ -39,7 +43,7 @@ spaces, one event per line.
 | `LANE <n> <x0> <y0> <x1> <y1>` | before each planned lane (sweep, marker scan) | lane centreline from wall to wall in travel direction; `n` counts from 1 over the whole run |
 | `RED <t_ms> <x_mm> <y_mm>` | each red hit (either colour spot, de-duplicated to 15 mm), whole mission incl. carrying | position of the spot that saw red |
 | `MARKER <x_mm> <y_mm>` | marker estimate changed by > 5 mm (needs `MARKER_MIN_HITS` = 3 hits) | mean of red hits after outlier rejection (`marker_center()`) |
-| `CAPTURE <t_ms> <x_mm> <y_mm>` | touch capture confirmed (or tyre met and parked during seek/localization) | estimated tyre centre (`OBJ_LEAD_MM` ahead of the axle) |
+| `CAPTURE <t_ms> <x_mm> <y_mm>` | touch capture confirmed, in every mode (full, capture, sweep), or tyre met and parked during seek/localization | estimated tyre centre (`OBJ_LEAD_MM` ahead of the axle) |
 | `LOSS <t_ms> <x_mm> <y_mm>` | carried tyre lost, or a push to a parked tyre missed it | last tyre estimate (spiral centre) |
 | `RECOVER <t_ms> <x_mm> <y_mm>` | tyre re-captured by the loss spiral | new tyre estimate |
 | `DELIVERED <t_ms> <x_mm> <y_mm>` | push to the target finished, just before reversing away | estimated tyre centre (robot's belief, not verified) |

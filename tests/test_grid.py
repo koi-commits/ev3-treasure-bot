@@ -236,3 +236,32 @@ class DeliveryCheckTests(unittest.TestCase):
                 self.assertNotIn("touch not held", log)
                 self.assertIn("CAPTURE", log)
             self.assertNotIn("DELIVERED (unverified", log)
+
+
+class CaptureEventTests(unittest.TestCase):
+    """Codex #8: every confirmed capture prints CAPTURE, in every v4 mode."""
+
+    def capture_lines(self, mode, seed, pl):
+        import tempfile
+        tmp = tempfile.mkdtemp()
+        R.run_one((seed, pl, {"MISSION_MODE": mode}, tmp))
+        log = open(os.path.join(tmp, "%s_%02d.log" % (pl, seed))).read().splitlines()
+        return log
+
+    def test_capture_mode_prints_capture(self):
+        found = 0
+        for seed in range(6):
+            log = self.capture_lines("capture", seed, "centre")
+            if any(l.startswith("EXIT") and "CAPTURED" in l for l in log):
+                self.assertTrue(any(l.startswith("CAPTURE ") for l in log), seed)
+                found += 1
+        self.assertGreater(found, 0)
+
+    def test_sweep_mode_prints_capture(self):
+        found = 0
+        for seed in range(6):
+            log = self.capture_lines("sweep", seed, "centre")
+            if any(l.startswith("EXIT") and "capture" in l for l in log):
+                self.assertTrue(any(l.startswith("CAPTURE ") for l in log), seed)
+                found += 1
+        self.assertGreater(found, 0)
