@@ -186,6 +186,7 @@ class Ctx:
         self.scan_marker = False     # grid_marker_scan: stop a lane once the paper is passed
         self.hug_d0 = 0
         self.side_d0 = 0
+        self.anchor_pt = None        # start of the current straight run (lateral re-anchor at its squaring)
         self.raw_at_fix = None       # raw encoder angle at the last squaring (turn-scale learning)
         self.localized = False       # v4: grid_localize returned ok (arena + frame consistent)
         self.replan = False          # arena size learned mid-pass: plan the lanes again
@@ -2637,10 +2638,15 @@ async def square_measure(target, limit, speed=None):
     both spots are off the line (an onset at d = 0 carries no angle)."""
     speed = config.SQUARE_SPEED if speed is None else speed
     await spots_clear()
-    if ctx.arena is not None:
+    ar = ctx.arena
+    kk = ar.axis_index(target) if ar is not None else 0
+    ahead_known = ar is not None and ar.known[kk][1 if dot(vec(target), ar.axes[kk]) > 0 else 0]
+    if ahead_known:
         # Codex #2: the plow footprint limits the creep. Its front corners may
         # pass the estimated line by GRID_SQUARE_OVERHANG_MM at most (the spots
-        # sit 76 mm behind the plow tip), whatever the caller asked for.
+        # sit 76 mm behind the plow tip), whatever the caller asked for. Only
+        # for a measured wall: against a prior the cap can be <= 0 although
+        # the real line is farther, and the wall would never be measured.
         cap = ctx.arena.clearance(ctx.odom.x, ctx.odom.y, target, config.PLOW_FRONT_MM,
                                   config.PLOW_TIP_HALF_MM) + config.GRID_SQUARE_OVERHANG_MM
         if cap < limit:
@@ -2774,8 +2780,13 @@ def learn_turn_scale(delta):
         return
     if ctx.raw_at_fix is not None:
         R = o.raw - ctx.raw_at_fix
-        if abs(R) >= 80.0 and abs(delta) < 8.0:
-            k = clamp(o.k + config.GRID_TURN_SCALE_GAIN * delta / R, 0.95, 1.05)
+        loc = ctx.phase.startswith("loc")
+        # Localization squarings each follow one known 90 / 180 deg turn and
+        # nothing else has calibrated the scale yet: learn hard there.
+        gain = config.GRID_LOC_TURN_SCALE_GAIN if loc else config.GRID_TURN_SCALE_GAIN
+        lim = config.SQUARE_MAX_FIX_DEG if loc else 8.0
+        if abs(R) >= 80.0 and abs(delta) < lim:
+            k = clamp(o.k + gain * delta / R, 0.85, 1.15)
             o.set_turn_scale(k)
             ctx.turn_k = k
     ctx.raw_at_fix = o.raw
@@ -2822,9 +2833,19 @@ async def grid_square_known(k, side, at_line, max_fix=None):
         return "none"
     learn_turn_scale(delta)
     if abs(delta) >= config.SQUARE_MIN_FIX_DEG:
+        A = ctx.anchor_pt
+        if A is not None and config.GRID_REANCHOR_ROTATE:
+            # The heading was off by delta over the whole straight run since A
+            # (turn error, no gyro): every position integrated since then is
+            # rotated by it. Rotate the run back about A (lateral re-anchor).
+            nx, ny = rotate_about((ctx.odom.x, ctx.odom.y), A, -delta)
+            ctx.odom.x, ctx.odom.y = nx, ny
+            px, py = rotate_about((pose[0], pose[1]), A, -delta)
+            pose = (px, py, pose[2])
         ctx.odom.correct_heading(delta)
         ctx.square_fixes += 1
         ctx.square_fix_sum += abs(delta)
+    ctx.anchor_pt = None
     p = ahead(pose[0], pose[1], pose[2] + delta, SPOTS[later][0], SPOTS[later][1])
     q = a.coord(k, p[0], p[1])
     if a.known[k][side]:
@@ -2852,6 +2873,7 @@ async def grid_drive_to_wall(F, side, G, gs, off):
     h = a.heading(F, side)
     if await grid_turn_to(h) == "blocked":
         return "fail"
+    ctx.anchor_pt = (ctx.odom.x, ctx.odom.y)
     sgn = lane_sign(h, a.heading(G, 1 - gs))
     d0 = drive.distance()
     while True:
@@ -3142,6 +3164,7 @@ async def grid_run_lane(F, G, gs, off, end_side):
     a = ctx.arena
     ctx.phase = "scan" if ctx.scan_marker else "lane"
     h = a.heading(F, end_side)
+    ctx.anchor_pt = (ctx.odom.x, ctx.odom.y)
     sgn = lane_sign(h, a.heading(G, 1 - gs))
     ctx.side_on = False
     n_red = len(ctx.marker_pts)

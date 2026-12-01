@@ -533,3 +533,5 @@ GRID_WHEEL_OVER_MM = 15.0       # 任何一个轮子最多越过白线内沿这�
 GRID_PLOW_SIDE_OVER_MM = 40.0   # 推板角在当前越线量之外最多再越过这么多
 GRID_TURN_CAL = False           # 定位时在第一面墙：退后、原地转 360°、再对线 -> 直接测出转角比例（无陀螺）
 GRID_TURN_CAL_BACK_MM = 110.0   # 转 360° 前倒车这么多（推板角半径 154 mm，光斑在线上时车心离线 ~67 mm）
+GRID_LOC_TURN_SCALE_GAIN = 0.8 # 定位阶段的对线（每次只隔一次已知的 90/180° 转向）学习转角比例的增益
+GRID_REANCHOR_ROTATE = True    # 对线测出的航向误差同时用来把本段直行的位移绕起点转回去（横向位置也重新锚定）

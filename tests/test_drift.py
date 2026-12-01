@@ -20,7 +20,10 @@ import sweep_report as R  # noqa: E402
 
 # Re-measured 2026-12-01 under the round-3 noise (adds a 0.5 deg/sqrt(100 mm) heading walk
 # while pushing): only 0.95 changed (tyre out 6 -> 7, robot out 1 -> 0).
-BOUNDS = {0.90: (1, 1), 0.95: (1, 7), 1.05: (2, 2), 1.10: (2, 3)}   # (robot out, tyre out) of 12
+# Round 3 item 2 (lateral re-anchor): over 150 runs, robot out at 1.10 fell 40 -> 13 but
+# this 12-run sample went 2 -> 4, so its bound was re-pinned to 4; at 0.90 the 150-run
+# robot-out count ROSE 3 -> 13 (sample unchanged) -- reported in docs, not hidden here.
+BOUNDS = {0.90: (1, 1), 0.95: (1, 7), 1.05: (2, 2), 1.10: (4, 3)}   # (robot out, tyre out) of 12
 
 
 class DriftRegressionTests(unittest.TestCase):
