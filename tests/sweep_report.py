@@ -149,7 +149,8 @@ def run_one(args, arena=LAB_ARENA, lab_calibration=True):
     c.update(overrides)
     out, s = run_script("mission", s, seed=seed, allow_timeout=True, **c)
     o = s.objects[0]
-    end_phase = getattr(getattr(sys.modules.get("mission"), "ctx", None), "phase", None)
+    mission = getattr(sys.modules.get("mission"), "ctx", None)
+    end_phase = getattr(mission, "phase", None)
     res = [l for l in out.splitlines() if l.startswith("result:")]
     delivered = (inside[0] <= o["x"] <= inside[2] and inside[1] <= o["y"] <= inside[3]
                  and not o["out"])
@@ -162,6 +163,7 @@ def run_one(args, arena=LAB_ARENA, lab_calibration=True):
              delivered=delivered, on_paper=on_paper, near_miss=near_miss, miss_mm=round(gap, 1),
              pushed_out=bool(o["out"]),
              never_touched="first_push_t" not in o,
+             sweep_stop_rule=getattr(mission, "sweep_stop_rule", None),
              seated="captured_t" in o, end_phase=end_phase, robot_out=bool(s.robot_out), wheel_beyond=bool(s.wheel_max_out > s.band),
              t=s.t / 1000.0, coverage=diag.result()["coverage"],
              coverage_grid=diag.result()["coverage_grid"],
@@ -265,6 +267,42 @@ def outcome(r):
     return "other", res[:24]
 
 
+def other_outcome(r):
+    """Exactly one terminal cause for each run previously counted as other."""
+    result = r["result"]
+    phase = r.get("end_phase") or "unknown"
+    if "boundary/map disagreement" in result:
+        return "boundary / map disagreement", phase, "white observation exceeds map tolerance"
+    if "needs a fresh line anchor" in result or "needs a trusted pose" in result:
+        return "pose untrusted", phase, result
+    if result.startswith("FAIL localize"):
+        rules = {"FAIL localize": "localization attempts exhausted",
+                 "FAIL localize unsafe traverse": "traverse travel, stall or swept-wheel guard",
+                 "FAIL localize no safe retry": "no verified inward retreat for another survey",
+                 "FAIL localize no safe tyre retreat": "reverse release fails rear or footprint guard"}
+        return "localization failed", phase, rules.get(result, result)
+    if "object not found" in result:
+        rule = r.get("sweep_stop_rule")
+        if rule is not None:
+            name = "retreat limit" if "limit" in rule else "blocked lane change"
+            return name, phase, rule
+        if "sweep_stop_rule" not in r and phase == "lane_change":
+            return "legacy sweep ended", phase, "terminal lane rule was not recorded"
+        name = "sweep finished without touch" if r["never_touched"] else "contact without capture"
+        return name, phase, "available sweep passes exhausted"
+    return "other mission result", phase, result
+
+
+def other_table(runs):
+    from collections import Counter
+    counts = Counter(other_outcome(r) for r in runs if outcome(r)[0] == "other")
+    lines = ["| former other outcome | phase | terminal rule | runs |", "|---|---|---|---:|"]
+    for (name, phase, rule), n in sorted(counts.items()):
+        lines.append("| %s | %s | %s | %d |" % (name, phase, rule, n))
+    lines.append("| **Total** | | | %d |" % sum(counts.values()))
+    return "\n".join(lines)
+
+
 def outcome_table(runs, places):
     cols = list(places) + ["all"]
     counts = dict((b, dict((c, 0) for c in cols)) for b in BUCKETS)
@@ -337,6 +375,8 @@ def main():
     print(breakdown(runs, places))
     print()
     print(outcome_table(runs, places))
+    print()
+    print(other_table(runs))
     print()
     for p in places:
         bad = [r for r in runs if r["placement"] == p and not r["delivered"]]

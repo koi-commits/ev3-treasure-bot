@@ -199,6 +199,8 @@ class Ctx:
         self.retreat_used = 0.0
         self.last_motion_distance = None
         self.turn_blocks = 0
+        self.turn_block_rule = None
+        self.sweep_stop_rule = None
         self.push_ticks = 0
         self.push_pressed = 0
         self.push_red_d = None
@@ -2743,6 +2745,7 @@ async def grid_turn_to(target):
         # parked at a known spot far away, a deeper plow swing harms nothing
         # (an in-place turn does not move the wheels).
         allow = config.GRID_ROT_OVERHANG_KNOWN_MM
+    block_rule = "swept footprint rejects rotation"
     retreat = 0.0
     tried_forward = False
     retreat_budget = config.GRID_TURN_RETREAT_MM if ctx.localized else 240.0
@@ -2774,15 +2777,23 @@ async def grid_turn_to(target):
         # instead of budgeting each retry from the same odometry-only map.
         back = min(40.0, retreat_budget - retreat, grid_reverse_room())
         if back < 5.0:
+            if ctx.localized and config.GRID_BLIND_RETREAT_MM - ctx.retreat_used < 5.0:
+                block_rule = "net blind retreat limit"
+            elif retreat_budget - retreat < 5.0:
+                block_rule = "per-turn retreat limit"
+            else:
+                block_rule = "rear clearance below 5 mm"
             break
         moved = await grid_straight(-back)
         if moved < 5.0:
+            block_rule = "fenced retreat made less than 5 mm progress"
             break
         retreat += moved
     # Codex #2: never turn through the geofence. The caller re-plans.
     ev("turn: blocked (no clear rotation) h {:.0f} -> {:.0f} plow {:.0f} rear {:.0f} phase {}".format(
         ctx.odom.heading, target, plow_margin(ctx.odom.x, ctx.odom.y, ctx.odom.heading), rear_room(), ctx.phase))
     ctx.turn_blocks += 1
+    ctx.turn_block_rule = block_rule
     return "blocked"
 
 
@@ -3567,6 +3578,7 @@ async def grid_lanes(F, G, gs, end_side):
             blocked += 1
             ev("lane {} blocked (no clear turn) -> next lane".format(k))
             if blocked >= 2:
+                ctx.sweep_stop_rule = ctx.turn_block_rule
                 return "blocked"
         if ctx.parked is not None and marker_center() is not None:
             return "parked"
@@ -4529,6 +4541,7 @@ async def run_grid(mode):
     while passes < config.GRID_PASSES:
         try:
             ctx.touch_irq = irq
+            ctx.sweep_stop_rule = None
             r = await grid_sweep(passes)
         except TouchInterrupt:
             r = "capture"
