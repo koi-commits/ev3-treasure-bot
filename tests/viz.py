@@ -20,7 +20,7 @@ def scenario(seed, full=True, sim_kw=None, base=2000):
     rng = random.Random(base + seed)
     start = (rng.uniform(150, W - 150), rng.uniform(150, H - 150), rng.uniform(0, 2 * math.pi))
     mk = rect_arena_marker(W, H, rng.choice(["right", "top", "left", "bottom"]))
-    objs = [{"x": rng.uniform(150, W - 150), "y": rng.uniform(150, H - 150), "r": 25, "load": 20}] if full else []
+    objs = [{"x": rng.uniform(150, W - 150), "y": rng.uniform(150, H - 150), "r": 33.5, "load": 20}] if full else []
     return Sim(W=W, H=H, start=start, seed=seed, buttons=press_right(), markers=[mk], objects=objs,
                max_ms=700000, **(sim_kw or {})), mk
 

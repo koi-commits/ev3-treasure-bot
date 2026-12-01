@@ -10,7 +10,8 @@ Tyre and red marker are placed ANYWHERE, split by tyre placement:
 The 150 mm red paper lies on a random wall at a random position along it (corners
 included). The robot starts anywhere >= 150 mm inside, random heading. Each seed
 also draws a wheel-diameter / axle-track calibration error of up to +-1 % (no gyro:
-the heading comes from wheel odometry), so lane drift is part of the test.
+the heading comes from wheel odometry) and a random slip of sd 1 % on every in-place
+turn, so heading drift without a gyro is part of the test.
 
 Ground truth only (the controller never sees it):
   delivered      tyre centre on the inside part of the paper and not out
@@ -42,6 +43,7 @@ TIRE_R = float(_cfg.TIRE_RADIUS_MM)      # 33.5 mm: flat LEGO tyre 67 mm
 MARKER_SIDE = 150.0
 PLACEMENTS = ("centre", "near_edge", "corner")
 BASE = 51000
+TURN_SLIP = 0.01                         # random slip per in-place turn (sd, fraction of the turn)
 
 
 def _tyre(rng, placement):
@@ -81,13 +83,17 @@ def scenario(seed, placement):
         if math.hypot(tx - start[0], ty - start[1]) < 230:
             continue
         break
-    odo = dict(odo_dist_scale=rng.uniform(0.99, 1.01), odo_turn_scale=rng.uniform(0.99, 1.01))
+    odo = dict(odo_dist_scale=rng.uniform(0.99, 1.01), odo_turn_scale=rng.uniform(0.99, 1.01),
+               turn_slip_sd=TURN_SLIP)
     tyre = {"x": tx, "y": ty, "r": TIRE_R, "load": 20}
     return start, tyre, mk, odo
 
 
 def run_one(args):
-    seed, placement, overrides, log_dir = args
+    seed, placement, overrides, log_dir = args[:4]
+    global TURN_SLIP
+    if len(args) > 4:
+        TURN_SLIP = args[4]
     import evaluate as E
     from diagnostics_v3 import Diagnostics
     from harness import press_right, run_script
@@ -118,6 +124,7 @@ def run_one(args):
              never_touched="first_push_t" not in o,
              seated="captured_t" in o, robot_out=bool(s.robot_out),
              t=s.t / 1000.0, coverage=diag.result()["coverage"],
+             coverage_grid=diag.result()["coverage_grid"],
              robot_out_phase=diag.robot_out_phase,
              object_out_phase=diag.object_phases.get(0),
              tyre0=(round(tyre["x"]), round(tyre["y"])), tyre_end=(round(o["x"]), round(o["y"])),
@@ -169,6 +176,8 @@ def main():
     ap.add_argument("--logs")
     ap.add_argument("--jobs", type=int, default=os.cpu_count() or 1)
     ap.add_argument("--placements", default=",".join(PLACEMENTS))
+    ap.add_argument("--slip", type=float, default=TURN_SLIP,
+                    help="sd of the random slip per in-place turn (fraction), default 0.01")
     ap.add_argument("overrides", nargs="*")
     a = ap.parse_args()
     ov = {}
@@ -178,7 +187,7 @@ def main():
     if a.logs:
         os.makedirs(a.logs, exist_ok=True)
     places = a.placements.split(",")
-    jobs = [(s, p, ov, a.logs) for p in places for s in range(a.seeds)]
+    jobs = [(s, p, ov, a.logs, a.slip) for p in places for s in range(a.seeds)]
     if a.jobs > 1:
         with Pool(a.jobs) as pool:
             runs = pool.map(run_one, jobs, chunksize=1)

@@ -199,26 +199,39 @@ class Arena(Boundary):
             hi = lo + d
         return lo, hi
 
-    def clearance(self, x, y, heading, front, half_width, known_only=False):
-        """Like Boundary.clearance, but walls within ~20 deg of parallel to the
-        travel direction are ignored: a lane 55 mm from a side wall has its plow
-        corner on that line, and a 1 deg drift must not read as 'wall ahead'
-        (side contact is handled by the colour guard and the rotation check)."""
+    def clearance(self, x, y, heading, front, half_width, known_only=False, parallel_min=None):
+        """Like Boundary.clearance, for the corner points (front, +-half_width).
+
+        A wall within ~20 deg of parallel to the travel direction is skipped
+        (parallel_min None): a lane 55 mm from a side wall has its plow corner
+        on that line and a 1 deg drift must not read as 'wall ahead'; side
+        contact is the colour guard's job. With parallel_min set (reverse moves:
+        no sensor watches the line) such a wall still fences the robot centre:
+        it stays at least parallel_min inside it.
+        """
         a = -heading * pi / 180
         fx, fy = cos(a), sin(a)
         remaining = 1e9
         for k in (0, 1):
             u, v = self.axes[k]
             speed = u * fx + v * fy
-            if -0.34 < speed < 0.34:
+            if -1e-6 < speed < 1e-6:
                 continue
             lo, hi = self.limits(k)
             wall = hi if speed > 0 else lo
             if wall is None:
                 continue
-            for lateral in (-half_width, half_width):
-                p = u * (x + front * fx - lateral * fy) + v * (y + front * fy + lateral * fx)
-                r = (wall - p) / speed
+            if -0.34 < speed < 0.34:
+                if parallel_min is None:
+                    continue
+                pts = ((0.0, 0.0),)
+                margin = parallel_min
+            else:
+                pts = ((front, -half_width), (front, half_width))
+                margin = 0.0
+            for f, lateral in pts:
+                p = u * (x + f * fx - lateral * fy) + v * (y + f * fy + lateral * fx)
+                r = ((wall - p) / speed) - margin / abs(speed)
                 if r < remaining:
                     remaining = r
         return remaining

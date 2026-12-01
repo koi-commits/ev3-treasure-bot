@@ -233,7 +233,9 @@ class EarlyCaptureTests(unittest.TestCase):
     def test_drop_precedes_mapping_and_geofenced_recapture(self):
         import evaluate
 
-        result = evaluate.run_one(2, mode="full", obj=evaluate.object_near_start)
+        # v3 path (edge_probe / recover_parked); the v4 grid sweep has its own tests.
+        result = evaluate.run_one(2, mode="full", obj=evaluate.object_near_start,
+                                  cfg=dict(SEARCH_STRATEGY="v3"))
         trace = result["out"]
         events = ["early capture: park at", "boundary estimates",
                   "parked tyre recaptured 0", "deliver:"]

@@ -43,6 +43,7 @@ LEGO MINDSTORMS EV3 双电机差速小车 + 1 个朝地颜色传感器 + 陀螺�
 
 | 文档 | 内容 |
 |---|---|
+| [`docs/sweep-generality.md`](docs/sweep-generality.md) | 2026-12-01 离线：v4 网格扫描（`SEARCH_STRATEGY = "grid"`），50 seeds × 中央/靠边/角落 报告、开关对比、仍薄弱的地方；日志格式见 [`docs/log-format.md`](docs/log-format.md) |
 | [`docs/progress-2026-11-19.md`](docs/progress-2026-11-19.md) | 最新进度：v3 已合并、未实机；待测量清单；下次按 bringup-v3 上机 |
 | [`docs/progress-2026-11-18.md`](docs/progress-2026-11-18.md) | 11-18 进度：v3 边界围栏、贴墙找色标、坐实确认；20×3 离线结果 |
 | [`docs/tuesday-test-plan.md`](docs/tuesday-test-plan.md) | ★ 下次实机的执行顺序、起点卡、通过标准、决策分支（v2） |

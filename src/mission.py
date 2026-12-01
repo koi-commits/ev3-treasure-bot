@@ -176,6 +176,7 @@ class Ctx:
         self.tyre_pt = None          # latest tyre estimate (odometry frame)
         self.scan_marker = False     # grid_marker_scan: stop a lane once the paper is passed
         self.hug_d0 = 0
+        self.side_d0 = 0
         self.raw_at_fix = None       # raw encoder angle at the last squaring (turn-scale learning)
         self.paper = None            # (wall k, side, along centre, inside depth) from grid_measure_paper
 
@@ -225,7 +226,7 @@ async def read_touch():
 
 async def odom_update():
     ctx.odom.update(drive.distance(), await read_heading())
-    if ctx.grid_log and ctx.now() >= ctx.next_pose:
+    if getattr(ctx, "grid_log", False) and ctx.now() >= ctx.next_pose:
         ctx.next_pose = ctx.now() + config.POSE_LOG_MS
         log_pose()
 
@@ -536,7 +537,7 @@ async def rotate(deg):
         ctx.white_backoff = None
     await odom_update()
     # Command raw encoder degrees so that the believed (scaled) heading turns by deg.
-    drive.turn(deg / ctx.odom.k if ctx.grid else deg, wait=False)
+    drive.turn(deg / ctx.odom.k if getattr(ctx, "grid", False) else deg, wait=False)
     await _settle(2000 + abs(deg) * 25)
 
 
@@ -661,7 +662,7 @@ async def park_early_capture():
     drive.brake()
     heading = ctx.odom.heading
     point = ahead(ctx.odom.x, ctx.odom.y, heading, config.OBJ_LEAD_MM)
-    if ctx.grid:
+    if getattr(ctx, "grid", False):
         ctx.tyre_pt = point             # odometry frame: still valid after localization
         log_xy("CAPTURE", point[0], point[1])
     ctx.phase = "early_drop"
@@ -2384,8 +2385,10 @@ def rear_room():
     a = ctx.arena
     if a is None:
         return 1e9
+    over = config.GRID_REAR_OVERHANG_MM
     return a.clearance(ctx.odom.x, ctx.odom.y, wrap180(ctx.odom.heading + 180.0),
-                       config.GRID_BODY_BACK_MM, config.GRID_BODY_HALF_MM) + config.GRID_REAR_OVERHANG_MM
+                       config.GRID_BODY_BACK_MM, config.GRID_BODY_HALF_MM,
+                       parallel_min=config.GRID_REAR_PARALLEL_MM) + over
 
 
 def plow_margin(x, y, h):
@@ -2575,6 +2578,11 @@ async def square_free():
         for which, pose in ((0, m["pl"]), (1, m["pr"])):
             p = ahead(pose[0], pose[1], pose[2], SPOTS[which][0], SPOTS[which][1])
             vals.append(e[0] * p[0] + e[1] * p[1])
+        if result is not None and abs(a) > 8.0:
+            # A refinement pass after turning square must be small; a big one
+            # means the spots met two different walls (a corner): keep pass 1.
+            ev("square free: refinement {:.1f} deg rejected".format(a))
+            break
         result = (normal, (vals[0] + vals[1]) / 2.0)
         ev("square free: a={:.1f} dL={:.0f} dR={:.0f}".format(a, dl, dr))
         passes -= 1
@@ -2612,7 +2620,7 @@ def on_wall_known(k):
     log_arena()
 
 
-async def grid_square_known(k, side, at_line):
+async def grid_square_known(k, side, at_line, max_fix=None):
     """Square on wall (k, side) with a known axis: heading fix (line squaring)
     and, for a known wall, a position fix along its normal; an unknown wall
     gets set. Empty plow only; a touch stops it. Returns 'ok' / 'red' /
@@ -2650,7 +2658,8 @@ async def grid_square_known(k, side, at_line):
     p = ahead(pose[0], pose[1], pose[2] + delta, SPOTS[later][0], SPOTS[later][1])
     q = a.coord(k, p[0], p[1])
     if a.known[k][side]:
-        shift = clamp(a.bounds[k][side] - q, -config.GRID_POS_FIX_MAX_MM, config.GRID_POS_FIX_MAX_MM)
+        mf = config.GRID_POS_FIX_MAX_MM if max_fix is None else max_fix
+        shift = clamp(a.bounds[k][side] - q, -mf, mf)
         u, v = a.axes[k]
         ctx.odom.x += shift * u
         ctx.odom.y += shift * v
@@ -2744,6 +2753,10 @@ async def grid_localize():
             ev("localize: tyre met at", p, "-> parked")
             await grid_release()
             off += config.GRID_LOC_SIDESTEP_MM
+            # Step sideways (away from wall (G, gs)) before driving on, so the
+            # next attempt passes beside the tyre instead of into it.
+            if ctx.arena.known[G][gs]:
+                await grid_goto_lane(F, G, gs, off, side)
         if r != "ok":
             return r
         if ctx.frame is None:
@@ -2776,8 +2789,13 @@ def log_lane(F, G, gs, off, end_side):
 
 async def grid_goto_lane(F, G, gs, off, end_side):
     """Move to lane offset `off` (from wall (G, gs)) and face wall (F, end_side).
-    The lateral shift drives forward only if the plow has room at the
-    destination; next to a wall it reverses, so the plow never swings over a line."""
+
+    Lateral shifts drive forward (plow first, both spots watching for a line)
+    and stop GRID_EDGE_ENTRY_MM short of the wall they approach; the lane's
+    cross-track control slants the rest of the way in. Only short shifts
+    (<= GRID_REV_MAX_MM, e.g. the 80 mm lane step next to a wall) reverse: a
+    reverse move has no sensor on the line, so with a drifted estimate a long
+    one is how the robot leaves the arena."""
     a = ctx.arena
     cur = a.offset(G, gs, ctx.odom.x, ctx.odom.y)
     delta = off - cur
@@ -2785,17 +2803,20 @@ async def grid_goto_lane(F, G, gs, off, end_side):
     if abs(delta) > 8.0:
         h_move = a.heading(G, 1 - gs) if delta > 0 else a.heading(G, gs)
         dest_room = (a.size(G) - off) if delta > 0 else off
-        if dest_room >= config.PLOW_FRONT_MM + config.GEOFENCE_MARGIN_MM + 10.0:
+        near = config.GRID_EDGE_ENTRY_MM
+        if dest_room >= near:
             await grid_turn_to(h_move)
             await grid_straight(abs(delta))
         else:
-            # Next to a wall: shift in reverse, but never closer than
-            # GRID_EDGE_ENTRY_MM (the rear would shove a tyre over the line);
-            # the lane's cross-track slants the rest of the way in, plow first.
-            stop = config.GRID_EDGE_ENTRY_MM - dest_room
-            if abs(delta) > stop:
+            fwd = abs(delta) - (near - dest_room)
+            if fwd > config.GRID_REV_MAX_MM or (fwd > 0 and abs(delta) > config.GRID_REV_MAX_MM):
+                await grid_turn_to(h_move)
+                await grid_straight(fwd)
+            elif fwd > 0:
+                # Short step next to a wall (lane change): reverse, rear first,
+                # never closer than GRID_EDGE_ENTRY_MM.
                 await grid_turn_to(wrap180(h_move + 180.0))
-                await grid_straight(-(abs(delta) - stop))
+                await grid_straight(-fwd)
         if ctx.captured:
             return "capture"
     await grid_turn_to(a.heading(F, end_side))
@@ -2803,35 +2824,44 @@ async def grid_goto_lane(F, G, gs, off, end_side):
 
 
 async def grid_side_touch(s, F, end_side, G):
-    """A spot saw the boundary mid-lane. Side wall (parallel lane drifted): fix
-    the lateral position and keep going. Otherwise: the wall ahead."""
+    """A spot saw the boundary mid-lane. It counts as a side touch (lane drifted
+    toward a side wall; fix the lateral position and keep going) only if:
+    one spot sees it, it is the spot on that wall's side, the wall ahead is not
+    estimated near, and the spot leaves the line again within GRID_SIDE_RUN_MM.
+    Anything else is the wall ahead: emergency brake (the position estimate may
+    be wrong, the colour sensor is not)."""
     a = ctx.arena
     o = ctx.odom
-    for which, ss in sensor_samples(s):
-        if not is_boundary_left(ss):
-            continue
-        p = ahead(o.x, o.y, o.heading, SPOTS[which][0], SPOTS[which][1])
-        d_end = a.offset(F, end_side, p[0], p[1])
-        if d_end < 200.0:
-            continue                    # the wall ahead is near: that is what it saw
-        for side in (0, 1):
-            d = a.offset(G, side, p[0], p[1])
-            if d < config.GRID_SIDE_TOL_MM:
-                if ss.label != FINISH and not ctx.side_on:
-                    if a.known[G][side]:
-                        u, v = a.axes[G]
-                        shift = clamp(d * (1.0 if side == 1 else -1.0), -config.GRID_SIDE_TOL_MM,
-                                      config.GRID_SIDE_TOL_MM)
-                        o.x += shift * u
-                        o.y += shift * v
-                        ctx.pos_fixes += 1
-                    else:
-                        a.set_wall(G, side, a.coord(G, p[0], p[1]))
-                        on_wall_known(G)
-                ctx.side_on = True
-                ctx.hug_d0 = drive.distance()
-                return "side"
-    return "end"
+    samples = sensor_samples(s)
+    seen = [(w, ss) for w, ss in samples if is_boundary_left(ss)]
+    if not seen or (len(samples) == 2 and len(seen) == 2):
+        return "end"
+    if ctx.side_on and abs(drive.distance() - ctx.side_d0) > config.GRID_SIDE_RUN_MM:
+        return "end"
+    which, ss = seen[0]
+    p = ahead(o.x, o.y, o.heading, SPOTS[which][0], SPOTS[which][1])
+    if a.offset(F, end_side, p[0], p[1]) < 200.0:
+        return "end"
+    side = 0 if a.offset(G, 0, p[0], p[1]) < a.offset(G, 1, p[0], p[1]) else 1
+    d = a.offset(G, side, p[0], p[1])
+    if d >= config.GRID_SIDE_TOL_MM or a.offset(G, side, o.x, o.y) <= d:
+        return "end"
+    if not ctx.side_on:
+        if ss.label != FINISH:
+            if a.known[G][side]:
+                u, v = a.axes[G]
+                shift = clamp(d * (1.0 if side == 1 else -1.0), -config.GRID_SIDE_TOL_MM,
+                              config.GRID_SIDE_TOL_MM)
+                o.x += shift * u
+                o.y += shift * v
+                ctx.pos_fixes += 1
+            else:
+                a.set_wall(G, side, a.coord(G, p[0], p[1]))
+                on_wall_known(G)
+        ctx.side_on = True
+        ctx.side_d0 = drive.distance()
+        ctx.hug_d0 = drive.distance()
+    return "side"
 
 
 async def grid_discover(F, side, G):
@@ -2920,7 +2950,8 @@ async def grid_run_lane(F, G, gs, off, end_side):
                 drive.brake()
                 ev("lane: emergency brake (line ahead)")
                 ctx.emergency += 1
-                r = await grid_square_known(F, end_side, True)
+                # The estimate said the wall was not there: allow a large fix.
+                r = await grid_square_known(F, end_side, True, config.GRID_EMERGENCY_FIX_MM)
                 return "capture" if r == "capture" else "end"
         else:
             ctx.side_on = False
@@ -2929,7 +2960,10 @@ async def grid_run_lane(F, G, gs, off, end_side):
             drive.brake()
             if not a.known[F][end_side]:
                 r = await grid_discover(F, end_side, G)
+            elif ctx.scan_marker and scan_square_ok():
+                r = await grid_square_known(F, end_side, False)
             elif config.GRID_LANE_SQUARE and not ctx.scan_marker and \
+                    ctx.lane_n % config.GRID_SQUARE_EVERY == 0 and \
                     min(a.offset(G, 0, ctx.odom.x, ctx.odom.y), a.offset(G, 1, ctx.odom.x, ctx.odom.y)) \
                     >= config.GRID_SQUARE_SIDE_MM:
                 # Not in a corner zone: the creep runs the plow ~76 mm over the
@@ -2948,6 +2982,13 @@ async def grid_run_lane(F, G, gs, off, end_side):
         v = min(config.SWEEP_SPEED, 30.0 + room)
         hold_heading(v, wrap180(h + sgn * corr))
         await wait(PERIOD)
+
+
+def scan_square_ok():
+    """Marker scan (tyre parked at a known point): squaring at the corner is
+    safe unless the parked tyre is near."""
+    P = ctx.tyre_pt
+    return P is None or hypot(P[0] - ctx.odom.x, P[1] - ctx.odom.y) > 350.0
 
 
 async def grid_lanes(F, G, gs, end_side):
@@ -3478,10 +3519,36 @@ def tyre_estimate():
     return seat_point() if ctx.carrying else ctx.tyre_pt
 
 
+def stage_ok(P, X):
+    """Can the robot stand behind the tyre at P on the line P -> X?"""
+    dx, dy = X[0] - P[0], X[1] - P[1]
+    L = hypot(dx, dy)
+    if L < 1.0:
+        return True
+    back = config.OBJ_LEAD_MM + config.GRID_STAGE_MM
+    S = (P[0] - dx / L * back, P[1] - dy / L * back)
+    return wall_margin(S[0], S[1]) >= config.GRID_STAGE_WALL_MM
+
+
+def slide_point(P, X):
+    """P moved along its nearest wall to X's along-wall coordinate (kept
+    clear of the perpendicular walls)."""
+    a = ctx.arena
+    d, k, side = a.nearest_wall(P[0], P[1])
+    va = a.axes[1 - k]
+    lo, hi = a.limits(1 - k)
+    ap = va[0] * P[0] + va[1] * P[1]
+    ax = clamp(va[0] * X[0] + va[1] * X[1], lo + config.GRID_SLIDE_END_MM, hi - config.GRID_SLIDE_END_MM)
+    return (P[0] + (ax - ap) * va[0], P[1] + (ax - ap) * va[1])
+
+
 async def grid_aligned_deliver():
-    """Deliver by straight pushes: tyre -> standoff point in front of the
-    paper -> target (one leg when already lined up). Returns 'delivered' /
-    'lost' / 'fail' / 'infeasible'."""
+    """Deliver by straight pushes (no turning with the tyre):
+    tyre -> standoff point in front of the paper -> target. A tyre next to a
+    wall cannot be pushed inward from behind; it is first slid along its wall
+    (to the standoff's along coordinate), and if the paper still is not
+    reachable that way it is carried out with arcs. Returns 'delivered' /
+    'lost' / 'miss' / 'fail' / 'infeasible'."""
     if ctx.paper is None:
         await grid_measure_paper()
     t = grid_target()
@@ -3493,15 +3560,34 @@ async def grid_aligned_deliver():
     P = tyre_estimate()
     vx, vy = P[0] - pt[0], P[1] - pt[1]
     dist = hypot(vx, vy)
-    legs = [pt]
-    if not (dist > 120.0 and (vx * inward[0] + vy * inward[1]) > 0.8 * dist):
+    if dist > 120.0 and (vx * inward[0] + vy * inward[1]) > 0.8 * dist and stage_ok(P, pt):
+        legs = [pt]
+    elif stage_ok(P, W):
         legs = [W, pt]
+    else:
+        X1 = slide_point(P, W)
+        if stage_ok(P, X1) and stage_ok(X1, W):
+            legs = [X1, W, pt]
+        elif stage_ok(P, X1) and stage_ok(X1, pt):
+            legs = [X1, pt]
+        else:
+            X2 = slide_point(P, pt)
+            if stage_ok(P, X2) and stage_ok(X2, pt):
+                legs = [X2, pt]
+            else:
+                legs = ["arc", pt]
+    ev("deliver plan:", len(legs), "legs", "arc" if "arc" in legs else "")
     for X in legs:
+        if X == "arc":
+            r = await grid_carry_out(P, W)
+            if r != "ok":
+                return r
+            P = seat_point()
+            ctx.tyre_pt = P
+            continue
         final = X is pt
         r = await grid_push_leg(P, X, config.DELIVER_TOL_MM if final else 30.0, final)
-        ev("push leg", "final" if final else "standoff", r)
-        if r == "infeasible" and not final:
-            continue                    # try the final leg directly
+        ev("push leg", "final" if final else "via", r)
         if r == "white" and final:
             q = seat_point()
             left = (pt[0] - q[0]) * (-inward[0]) + (pt[1] - q[1]) * (-inward[1])
@@ -3516,6 +3602,36 @@ async def grid_aligned_deliver():
     return "delivered"
 
 
+async def grid_carry_out(P, W):
+    """Tyre against a wall with no straight push toward the paper: seat it with
+    a short push along the wall (or toward it), then carry it to W with arcs."""
+    a = ctx.arena
+    if not ctx.carrying:
+        d, k, side = a.nearest_wall(P[0], P[1])
+        va = a.axes[1 - k]
+        best = None
+        for sgn in (1.0, -1.0):
+            X = (P[0] + sgn * va[0] * 20.0, P[1] + sgn * va[1] * 20.0)
+            if stage_ok(P, X):
+                m = wall_margin(X[0], X[1])
+                if best is None or m > best[0]:
+                    best = (m, X)
+        if best is None:
+            e = a.axes[k]
+            sg = 1.0 if side == 1 else -1.0
+            best = (0.0, (P[0] + sg * e[0] * 10.0, P[1] + sg * e[1] * 10.0))
+        r = await grid_push_leg(P, best[1], 15.0, False)
+        ev("carry out: seat", r)
+        if r != "ok" or not ctx.carrying:
+            return "miss" if r == "ok" else r
+    ctx.phase = "carry"
+    r = await grid_carry_to(W, 0.0, 80.0)
+    ev("carry out:", r)
+    if r in ("arrived", "missed"):
+        return "ok"
+    return "lost" if r == "lost" else "fail"
+
+
 async def grid_marker_scan():
     """Find the marker with an empty plow (tyre parked): lanes along the walls
     at GRID_EDGE_OFFSET_MM (the wall-side spot ~23 mm inside the line); the
@@ -3527,7 +3643,12 @@ async def grid_marker_scan():
     end_side = 1 if a.offset(F, 0, o.x, o.y) < a.offset(F, 1, o.x, o.y) else 0
     ctx.scan_marker = True
     try:
-        for leg in range(5):
+        for leg in range(9):
+            if leg == 4:
+                # Second lap the other way round: each leg starts with a slanted
+                # entry, so the start corners of lap 1 are scanned from the
+                # other end now.
+                end_side = 1 - end_side
             off = config.GRID_SCAN_OFFSET_MM
             r = await grid_goto_lane(F, k, side, off, end_side)
             if r != "capture":
@@ -3624,20 +3745,6 @@ async def grid_capture_flow(mode, parked=False):
             if await grid_spiral_recover():
                 continue
             return "resume"
-        if r == "infeasible" and ctx.carrying:
-            # Push direction not reachable from behind (tyre against a wall):
-            # carry it out with arcs first, then line up again.
-            q = grid_target()
-            if q is not None:
-                ctx.phase = "carry"
-                rr = await grid_carry_to((q[0][0] + q[1][0] * 300.0, q[0][1] + q[1][1] * 300.0), 0.0, 80.0)
-                ev("carry out:", rr)
-                if rr == "lost":
-                    if await grid_spiral_recover():
-                        continue
-                    return "resume"
-                ctx.tyre_pt = seat_point()
-                continue
         ev("deliver gave up:", r)
         if ctx.carrying:
             await grid_release()
