@@ -191,6 +191,7 @@ class Ctx:
         self.replan = False          # arena size learned mid-pass: plan the lanes again
         self.touch_irq = False       # TouchInterrupt armed (grid main loop, outside the capture flow)
         self.paper_extent = 0.0
+        self.turn_blocks = 0
         self.push_ticks = 0
         self.push_pressed = 0
         self.push_red_d = None
@@ -2559,6 +2560,12 @@ async def grid_turn_to(target):
         await rotate(wrap180(target - ctx.odom.heading))
         return "ok"
     allow = config.GRID_ROT_OVERHANG_MM
+    P = ctx.tyre_pt
+    if P is not None and hypot(P[0] - ctx.odom.x, P[1] - ctx.odom.y) > 300.0:
+        # The overhang limit protects a tyre we cannot see. With the only tyre
+        # parked at a known spot far away, a deeper plow swing harms nothing
+        # (an in-place turn does not move the wheels).
+        allow = config.GRID_ROT_OVERHANG_KNOWN_MM
     for attempt in range(6):
         h = ctx.odom.heading
         d = wrap180(target - h)
@@ -2574,10 +2581,11 @@ async def grid_turn_to(target):
         if back < 5.0:
             break
         await grid_straight(-back)
-    ev("turn: no clear rotation, turning anyway")
-    ctx.white_backoff = None
-    await rotate(wrap180(target - ctx.odom.heading))
-    return "forced"
+    # Codex #2: never turn through the geofence. The caller re-plans.
+    ev("turn: blocked (no clear rotation) h {:.0f} -> {:.0f} plow {:.0f} rear {:.0f} phase {}".format(
+        ctx.odom.heading, target, plow_margin(ctx.odom.x, ctx.odom.y, ctx.odom.heading), rear_room(), ctx.phase))
+    ctx.turn_blocks += 1
+    return "blocked"
 
 
 # ---------------------------------------------------------- line squaring
@@ -2604,6 +2612,14 @@ async def square_measure(target, limit, speed=None):
     both spots are off the line (an onset at d = 0 carries no angle)."""
     speed = config.SQUARE_SPEED if speed is None else speed
     await spots_clear()
+    if ctx.arena is not None:
+        # Codex #2: the plow footprint limits the creep. Its front corners may
+        # pass the estimated line by GRID_SQUARE_OVERHANG_MM at most (the spots
+        # sit 76 mm behind the plow tip), whatever the caller asked for.
+        cap = ctx.arena.clearance(ctx.odom.x, ctx.odom.y, target, config.PLOW_FRONT_MM,
+                                  config.PLOW_TIP_HALF_MM) + config.GRID_SQUARE_OVERHANG_MM
+        if cap < limit:
+            limit = cap if cap > 0.0 else 0.0
     d0 = drive.distance()
     m = {"dl": None, "dr": None, "pl": None, "pr": None, "red": False, "kl": None, "kr": None}
     while True:
@@ -2776,7 +2792,8 @@ async def grid_drive_to_wall(F, side, G, gs, off):
     a = ctx.arena
     ctx.phase = "loc_drive"
     h = a.heading(F, side)
-    await grid_turn_to(h)
+    if await grid_turn_to(h) == "blocked":
+        return "fail"
     sgn = lane_sign(h, a.heading(G, 1 - gs))
     d0 = drive.distance()
     while True:
@@ -2916,21 +2933,25 @@ async def grid_goto_lane(F, G, gs, off, end_side):
         dest_room = (a.size(G) - off) if delta > 0 else off
         near = config.GRID_EDGE_ENTRY_MM
         if dest_room >= near:
-            await grid_turn_to(h_move)
+            if await grid_turn_to(h_move) == "blocked":
+                return "blocked"
             await grid_straight(abs(delta))
         else:
             fwd = abs(delta) - (near - dest_room)
             if fwd > config.GRID_REV_MAX_MM or (fwd > 0 and abs(delta) > config.GRID_REV_MAX_MM):
-                await grid_turn_to(h_move)
+                if await grid_turn_to(h_move) == "blocked":
+                    return "blocked"
                 await grid_straight(fwd)
             elif fwd > 0:
                 # Short step next to a wall (lane change): reverse, rear first,
                 # never closer than GRID_EDGE_ENTRY_MM.
-                await grid_turn_to(wrap180(h_move + 180.0))
+                if await grid_turn_to(wrap180(h_move + 180.0)) == "blocked":
+                    return "blocked"
                 await grid_straight(-fwd)
         if ctx.captured:
             return "capture"
-    await grid_turn_to(a.heading(F, end_side))
+    if await grid_turn_to(a.heading(F, end_side)) == "blocked":
+        return "blocked"
     return "ok"
 
 
@@ -3152,6 +3173,7 @@ async def grid_lanes(F, G, gs, end_side):
     o0 = config.GRID_EDGE_OFFSET_MM
     k = 0
     last = None
+    blocked = 0
     while True:
         D = a.size(G)
         off = o0 + k * s
@@ -3162,6 +3184,16 @@ async def grid_lanes(F, G, gs, end_side):
         r = await grid_goto_lane(F, G, gs, off, end_side)
         if r == "capture":
             return r
+        if r == "blocked":
+            blocked += 1
+            ev("lane {} blocked (no clear turn) -> next lane".format(k))
+            if blocked >= 2:
+                return "blocked"
+            last = off
+            k += 1
+            end_side = 1 - end_side
+            continue
+        blocked = 0
         ctx.lane_n += 1                 # controller state (squaring cadence), not logging
         log_lane(F, G, gs, off, end_side)
         r = await grid_run_lane(F, G, gs, off, end_side)
@@ -3458,7 +3490,8 @@ async def grid_spiral(P):
             cc = clamp(c, lo + m, hi - m)
             q = (q[0] + (cc - c) * u, q[1] + (cc - c) * v)
         rel, dist = ctx.odom.bearing_to(q[0], q[1])
-        await grid_turn_to(wrap180(ctx.odom.heading + rel))
+        if await grid_turn_to(wrap180(ctx.odom.heading + rel)) == "blocked":
+            continue
         await grid_straight(dist + (80.0 if n == 0 else 0.0))
         if ctx.captured:
             return True
@@ -3505,7 +3538,8 @@ async def grid_goto(pt, avoid=None):
         rel, dist = ctx.odom.bearing_to(q[0], q[1])
         if dist < 10.0:
             continue
-        await grid_turn_to(wrap180(ctx.odom.heading + rel))
+        if await grid_turn_to(wrap180(ctx.odom.heading + rel)) == "blocked":
+            return "short"
         got = await grid_straight(dist)
         if ctx.captured:
             return "capture"
@@ -3541,7 +3575,8 @@ async def grid_push_leg(P, X, tol, final):
             return "lost"               # bumped it while repositioning: re-plan from here
         if r == "short":
             return "blocked"            # staging not reached: never push from a wrong spot
-        await grid_turn_to(h)
+        if await grid_turn_to(h) == "blocked":
+            return "blocked"
     ctx.phase = "deliver" if final else "carry"
     touched = ctx.carrying
     if touched:
@@ -3654,7 +3689,8 @@ async def grid_measure_paper():
         await grid_release()
         await grid_goto(S, avoid=ctx.tyre_pt)
     h = a.heading(k, side)
-    await grid_turn_to(h)
+    if await grid_turn_to(h) == "blocked":
+        return
     m = await square_measure(h, 220.0 - config.SENSOR_OFFSET_MM + 60.0, config.GRID_DISCOVER_SPEED)
     depths = []
     for which, kind, pose in ((0, m["kl"], m["pl"]), (1, m["kr"], m["pr"])):
@@ -3879,7 +3915,7 @@ async def grid_marker_scan():
                 end_side = 1 - end_side
             off = config.GRID_SCAN_OFFSET_MM
             r = await grid_goto_lane(F, k, side, off, end_side)
-            if r != "capture":
+            if r == "ok":
                 ctx.lane_n += 1
                 log_lane(F, k, side, off, end_side)
                 r = await grid_run_lane(F, k, side, off, end_side)
