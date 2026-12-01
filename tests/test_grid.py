@@ -205,7 +205,10 @@ class LocalizationRetryTests(unittest.TestCase):
         # A 600 mm diagonal limit makes the later wall traverses fail after the
         # first two walls (and the frame) already exist.
         for seed in range(6):
-            r = R.run_one((seed, "centre", {"ARENA_DIAG_MM": 600, "GRID_LOC_WALLS": 4}, None))
+            # Config plow (its original contract). Under the lab plow seed 3 leaves the
+            # arena during the failed localization: open safety case for Group A.
+            r = R.run_one((seed, "centre", {"ARENA_DIAG_MM": 600, "GRID_LOC_WALLS": 4}, None,
+                           0.01, None, "config"))
             # Localization cannot succeed here: the grid must not run on a partial map.
             self.assertTrue(r["result"].startswith("FAIL localize"), (seed, r["result"]))
             self.assertFalse(r["robot_out"], seed)

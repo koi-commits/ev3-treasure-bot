@@ -44,6 +44,7 @@ TIRE_R = float(_cfg.TIRE_RADIUS_MM)      # 33.5 mm: flat LEGO tyre 67 mm
 MARKER_SIDE = float(_cfg.MARKER_SIDE_MM)   # paper side; set the measured size in src/config.py
 PLACEMENTS = ("centre", "near_edge", "corner")
 BASE = 51000
+GEOM_MODE = "lab"                        # "lab": measured plow (tests/sim.py LAB_GEOMETRY); "config": src/config.py
 ODO_SCALE = None                         # --odo-scale: fixed wheel/axle scale error for drift regressions
 ODO_RANGE = 0.03                         # per-run wheel / axle scale error, uniform +-3 % (round 3 default)
 CARRY_WALK = 0.5                         # heading random walk while pushing the tyre, deg per sqrt(100 mm)
@@ -96,6 +97,7 @@ def scenario(seed, placement):
 
 def run_one(args):
     seed, placement, overrides, log_dir = args[:4]
+    geom_mode = args[6] if len(args) > 6 else GEOM_MODE
     slip = args[4] if len(args) > 4 else TURN_SLIP          # per call: no module state
     odo_scale = args[5] if len(args) > 5 else ODO_SCALE
     import evaluate as E
@@ -107,8 +109,14 @@ def run_one(args):
     if odo_scale is not None:
         odo["odo_dist_scale"] = odo["odo_turn_scale"] = odo_scale
     inside = E.marker_inside_rect(mk, AW, AH)
+    geom = None
+    lab = {}
+    if geom_mode == "lab":
+        from sim import LAB_GEOMETRY, lab_geom
+        geom = lab_geom()
+        lab = dict(LAB_GEOMETRY)
     s = Sim(W=AW, H=AH, start=start, seed=seed, buttons=press_right(), markers=[mk],
-            objects=[tyre], max_ms=910000, **odo)
+            objects=[tyre], max_ms=910000, geom=geom, **odo)
     diag = Diagnostics(s)
     track = []
 
@@ -120,9 +128,11 @@ def run_one(args):
     s.step_hook = hook
     c = E.rgb_cfg(MISSION_MODE="full", MISSION_MAX_MS=900000)
     c.update(E.SIM_GEOM)
+    c.update(lab)
     c.update(overrides)
     out, s = run_script("mission", s, seed=seed, allow_timeout=True, **c)
     o = s.objects[0]
+    end_phase = getattr(getattr(sys.modules.get("mission"), "ctx", None), "phase", None)
     res = [l for l in out.splitlines() if l.startswith("result:")]
     delivered = (inside[0] <= o["x"] <= inside[2] and inside[1] <= o["y"] <= inside[3]
                  and not o["out"])
@@ -135,7 +145,7 @@ def run_one(args):
              delivered=delivered, on_paper=on_paper, near_miss=near_miss, miss_mm=round(gap, 1),
              pushed_out=bool(o["out"]),
              never_touched="first_push_t" not in o,
-             seated="captured_t" in o, robot_out=bool(s.robot_out), wheel_beyond=bool(s.wheel_max_out > s.band),
+             seated="captured_t" in o, end_phase=end_phase, robot_out=bool(s.robot_out), wheel_beyond=bool(s.wheel_max_out > s.band),
              t=s.t / 1000.0, coverage=diag.result()["coverage"],
              coverage_grid=diag.result()["coverage_grid"],
              path_sig=hash(tuple(track)),
@@ -205,6 +215,59 @@ def breakdown(runs, places):
     return "\n".join(lines)
 
 
+BUCKETS = ("delivered (strict)", "delivered (within MARKER_SIDE_MM)", "delivery unconfirmed",
+           "false delivered", "tyre pushed out", "robot left arena",
+           "tyre lost and never recaptured", "marker never found", "timeout", "crash/exception",
+           "other")
+
+
+def outcome(r):
+    """Exactly one bucket per run (safety first, then delivery, then the rest).
+    Returns (bucket, detail)."""
+    res = r["result"]
+    if r["robot_out"]:
+        return "robot left arena", r.get("robot_out_phase")
+    if res.startswith("(no result)") or res.startswith("ERROR"):
+        return "crash/exception", None
+    if r["pushed_out"]:
+        return "tyre pushed out", r.get("object_out_phase")
+    if r["delivered"]:
+        return "delivered (strict)", None
+    if r.get("on_paper"):
+        return "delivered (within MARKER_SIDE_MM)", None
+    if "UNCONFIRMED" in res:
+        return "delivery unconfirmed", None
+    if res.startswith("DELIVERED"):
+        return "false delivered", None
+    if "marker not found" in res:
+        return "marker never found", None
+    if "timeout" in res:
+        return "timeout", r.get("end_phase")
+    if r.get("seated") and "object not found" in res:
+        return "tyre lost and never recaptured", None
+    return "other", res[:24]
+
+
+def outcome_table(runs, places):
+    cols = list(places) + ["all"]
+    counts = dict((b, dict((c, 0) for c in cols)) for b in BUCKETS)
+    detail = dict((b, {}) for b in BUCKETS)
+    for r in runs:
+        b, d = outcome(r)
+        counts[b][r["placement"]] += 1
+        counts[b]["all"] += 1
+        if d:
+            detail[b][d] = detail[b].get(d, 0) + 1
+    lines = ["| outcome | " + " | ".join(cols) + " | detail |",
+             "|---|" + "---|" * (len(cols) + 1)]
+    for b in BUCKETS:
+        det = ", ".join("%s %d" % kv for kv in sorted(detail[b].items(), key=lambda kv: -kv[1]))
+        lines.append("| %s | %s | %s |" % (b, " | ".join(str(counts[b][c]) for c in cols), det))
+    lines.append("| **sum** | %s | |" % " | ".join(
+        str(sum(counts[b][c] for b in BUCKETS)) for c in cols))
+    return "\n".join(lines)
+
+
 def table(summaries):
     lines = ["| placement | n | delivered | tyre pushed out | tyre never touched | robot left arena "
              "| single wheel beyond the line | median time (all / delivered) | sim coverage |",
@@ -228,6 +291,8 @@ def main():
                     help="fix both odometry scale errors (e.g. 0.95 = encoders read 5%% short)")
     ap.add_argument("--offset", type=int, default=0,
                     help="first seed; 50 = the held-out set (seeds 50-99), never used for tuning")
+    ap.add_argument("--geom", choices=("lab", "config"), default=GEOM_MODE,
+                    help="plow geometry: measured lab values (default) or src/config.py")
     ap.add_argument("--slip", type=float, default=TURN_SLIP,
                     help="sd of the random slip per in-place turn (fraction), default 0.01")
     ap.add_argument("overrides", nargs="*")
@@ -239,7 +304,7 @@ def main():
     if a.logs:
         os.makedirs(a.logs, exist_ok=True)
     places = a.placements.split(",")
-    jobs = [(s, p, ov, a.logs, a.slip, a.odo_scale) for p in places
+    jobs = [(s, p, ov, a.logs, a.slip, a.odo_scale, a.geom) for p in places
             for s in range(a.offset, a.offset + a.seeds)]
     if a.jobs > 1:
         with Pool(a.jobs) as pool:
@@ -251,6 +316,8 @@ def main():
     print(table(sums))
     print()
     print(breakdown(runs, places))
+    print()
+    print(outcome_table(runs, places))
     print()
     for p in places:
         bad = [r for r in runs if r["placement"] == p and not r["delivered"]]

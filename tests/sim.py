@@ -130,6 +130,21 @@ GEOM = dict(
 )
 
 
+# Real-robot measurements (lab, 2026-12-01). src/config.py is owned by the lab branch, so
+# these live here and the reports apply them as config overrides + a sim geometry override.
+# Seated tyre centre 120 mm ahead of the axle (touch pressed), plow front 150 mm: the seated
+# tyre protrudes ~3.5 mm past the plow tips.
+LAB_GEOMETRY = dict(OBJ_LEAD_MM=120.0, PLOW_FRONT_MM=150.0)
+
+
+def lab_geom(obj_lead=LAB_GEOMETRY["OBJ_LEAD_MM"], plow_front=LAB_GEOMETRY["PLOW_FRONT_MM"],
+             tire_r=float(_cfg.TIRE_RADIUS_MM)):
+    """GEOM overrides for a measured plow: bumper so that the seated tyre centre is at
+    obj_lead (cb + bumper_x + r), side walls ending at plow_front."""
+    cb = GEOM["cb"]
+    return dict(bumper_x=obj_lead - cb - tire_r, wall_far=plow_front - cb)
+
+
 class Sim:
     def __init__(self, W=1200, H=900, band=40, outside="floor",
                  start=(600, 450, 0.0), sensor_offset=None, spot_r=4.0,
