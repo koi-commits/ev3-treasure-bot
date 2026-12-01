@@ -298,7 +298,8 @@ CARRY_LOST_N = 12               # 推送中负载连续 12 个样本回落到空
 
 # 色标定位与交付几何
 MAP_MS = 9000                   # 首次确认终点后继续沿边走这么久，求色标中心与场地轴向
-MARKER_SIDE_MM = 150.0          # [TBD - measure the paper] 方形红纸边长；纸压在白色边界线上
+MARKER_SIDE_MM = 150.0          # Measured side of the square red paper.
+MARKER_WHITE_BRIDGE_MM = 25.0   # White ink near a recent red hit is not a line anchor.
 MARKER_SCAN_STEP_MM = 100.0     # 找色标时垂直撞边的沿墙步距（必须 <= 纸边长才能保证撞到）
 MARKER_PROBE_STEP_MM = 25.0     # 找到后沿墙小步探测纸的沿墙范围（再二分细化）
 APPROACH_STANDOFF_MM = 250      # 交付前先到目标点正前方（场内侧）这么远的待命点，再直线推进

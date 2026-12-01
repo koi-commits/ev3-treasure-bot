@@ -68,6 +68,7 @@ class LabMeasurementsTests(unittest.TestCase):
                  recent_red_spot=[None, None])
         env = mission_functions(
             "mark_paper_white", "paper_sample", ctx=ctx, FINISH="finish",
+            config=NS(MARKER_WHITE_BRIDGE_MM=25.0),
             SPOTS=((67, 32), (67, -32)), hypot=math.hypot,
             sensor_samples=lambda s: [(0, s)],
             ahead=lambda x, y, heading, f, side: (x + f, y + side),

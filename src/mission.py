@@ -550,7 +550,8 @@ def dot(p, q):
 
 def mark_paper_white(s):
     """Retain physical braking evidence and quarantine possible paper ink as a wall fix."""
-    if not ctx.odom_trusted or not ctx.sense.marker_enabled:
+    bridge = config.MARKER_WHITE_BRIDGE_MM
+    if bridge <= 0.0 or not ctx.odom_trusted or not ctx.sense.marker_enabled:
         return
     o = ctx.odom
     for which, spot in sensor_samples(s):
@@ -562,7 +563,7 @@ def mark_paper_white(s):
             ctx.recent_red_spot[which] = p
         else:
             previous = ctx.recent_red_spot[which]
-            if previous is not None and hypot(p[0] - previous[0], p[1] - previous[1]) <= 25.0:
+            if previous is not None and hypot(p[0] - previous[0], p[1] - previous[1]) <= bridge:
                 spot.paper_white = True
 
 

@@ -110,14 +110,19 @@ def run_one(args, arena=LAB_ARENA, lab_calibration=True):
     slip = args[4] if len(args) > 4 else TURN_SLIP          # per call: no module state
     odo_scale = args[5] if len(args) > 5 else ODO_SCALE
     paper = args[7] if len(args) > 7 else "wall"
+    ablation = args[8] if len(args) > 8 else None
     import evaluate as E
     from diagnostics_v3 import Diagnostics
     from harness import press_right, run_script
-    from sim import PRINTED_RED_MARK, Sim
+    from sim import LAB_TURN_BIAS_DEG, PRINTED_RED_MARK, Sim
     start, tyre, mk, odo = scenario(seed, placement, arena, paper)
-    if lab_calibration:
-        mk = (*mk[:4], PRINTED_RED_MARK)
     odo.update(turn_slip_sd=slip, lab_turns=lab_calibration)
+    if ablation is not None:
+        # Keep Group A's scenarios, before the printed marker was modeled.
+        odo.update(lab_turns="a" in ablation, right_gain="c" in ablation,
+                   turn_bias=LAB_TURN_BIAS_DEG if "b" in ablation else 0.0)
+    elif lab_calibration:
+        mk = (*mk[:4], PRINTED_RED_MARK)
     if odo_scale is not None:
         odo["odo_dist_scale"] = odo["odo_turn_scale"] = odo_scale
     inside = E.marker_inside_rect(mk, width, height)
@@ -139,7 +144,19 @@ def run_one(args, arena=LAB_ARENA, lab_calibration=True):
             track.append((round(sim.x), round(sim.y), round(o["x"]), round(o["y"])))
     s.step_hook = hook
     c = E.rgb_cfg(MISSION_MODE="full", MISSION_MAX_MS=900000)
-    if lab_calibration:
+    if ablation is not None:
+        c.update(WHEEL_DIAMETER_MM=55.5, AXLE_TRACK_MM=104.0, MARKER_WHITE_BRIDGE_MM=0.0)
+        if "a" not in ablation:
+            c.update(TURN_RATE=150, TURN_ACCEL=750)
+        if "c" not in ablation:
+            c.update(RIGHT_BLACK_REFLECTION=3.3, RIGHT_WHITE_REFLECTION=33.2)
+        if "d" in ablation:
+            c["SENSE_MODE"] = "dual"
+        if "f" not in ablation:
+            c.update(GRID_TURN_RETREAT_MM=240.0, GRID_BLIND_RETREAT_MM=float("inf"))
+        # Item e is an identity in full grid mode, which never uses the
+        # edge follower's right guard. Guard invalidation remains enabled.
+    elif lab_calibration:
         c["SENSE_MODE"] = "dual"
     else:
         # Keep pre-lab behavior for regression fixtures whose exact trajectories
@@ -354,6 +371,9 @@ def main():
                     help="sample paper on the wall or fully inside the arena")
     ap.add_argument("--slip", type=float, default=TURN_SLIP,
                     help="sd of the random slip per in-place turn (fraction), default 0.01")
+    ap.add_argument("--ablation", choices=("baseline", "a", "b", "c", "d", "e", "f",
+                                          "ab", "abc", "abcd", "abcde", "abcdef"),
+                    help="Group A calibration ablation, using the original unprinted paper")
     ap.add_argument("overrides", nargs="*")
     a = ap.parse_args()
     ov = {}
@@ -363,7 +383,8 @@ def main():
     if a.logs:
         os.makedirs(a.logs, exist_ok=True)
     places = a.placements.split(",")
-    jobs = [(s, p, ov, a.logs, a.slip, a.odo_scale, a.geom, a.paper) for p in places
+    ablation = "" if a.ablation == "baseline" else a.ablation
+    jobs = [(s, p, ov, a.logs, a.slip, a.odo_scale, a.geom, a.paper, ablation) for p in places
             for s in range(a.offset, a.offset + a.seeds)]
     if a.jobs > 1:
         with Pool(a.jobs) as pool:

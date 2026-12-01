@@ -164,7 +164,7 @@ class Sim:
                  legacy_objects=False, sensor_lat=None, battery_mv=7480,
                  battery_events=(), gyro_drift_dpm=1.0, gyro_noise=0.5,
                  touch_eps=1.0, odo_angle_noise=0.08, right_sensor=None, turn_slip_sd=0.0,
-                 carry_walk_deg=0.0, lab_turns=False):
+                 carry_walk_deg=0.0, lab_turns=False, turn_bias=None, right_gain=True):
         self.W, self.H, self.band = W, H, band
         self.outside = FLOOR if outside == "floor" else WHITE
         self.x, self.y, self.th = start
@@ -240,6 +240,8 @@ class Sim:
         self.turn_slip_sd = turn_slip_sd
         self.turn_slip = 0.0
         self.lab_turns = lab_turns
+        self.turn_bias = (LAB_TURN_BIAS_DEG if lab_turns else 0.0) if turn_bias is None else turn_bias
+        self.right_gain = right_gain
         self.inplace_accel = turn_accel
         # 推着轮胎时的额外打滑：触碰按着时航向随机游走，每 100 mm 行程 sd carry_walk_deg（默认 0）。
         self.carry_walk_deg = carry_walk_deg
@@ -294,7 +296,7 @@ class Sim:
                 rgb[i] += s["rgb"][i]
         n = len(pts)
         refl /= n
-        if which == 1:
+        if which == 1 and self.right_gain:
             black, white = RIGHT_REFLECTION
             refl = black + (refl - FLOOR["refl"]) * (white - black) / (WHITE["refl"] - FLOOR["refl"])
         return refl, [c / n for c in rgb]
@@ -335,12 +337,12 @@ class Sim:
 
     def cmd_turn(self, deg, rate, turn_accel=None):
         slip = self._slip_rng.gauss(0, self.turn_slip_sd) if self.turn_slip_sd else 0.0
-        if self.lab_turns and abs(deg) >= LAB_TURN_BIAS_DEG:
-            # Use the measured effective track at the commanded rate. Spread
-            # the signed yaw bias over the encoder span so interrupted turns
-            # accumulate only the fraction that was actually driven.
+        if self.lab_turns:
             slip += 103.7 / effective_turn_axle(rate) - 1.0
-            slip += LAB_TURN_BIAS_DEG * self.ts / deg
+        if self.turn_bias and abs(deg) >= abs(self.turn_bias):
+            # Spread the measured clockwise bias over the encoder span so
+            # interrupted turns accumulate the fraction actually driven.
+            slip += self.turn_bias * self.ts / deg
         self.turn_slip = slip
         self.inplace_accel = self.turn_accel if turn_accel is None else turn_accel
         self.stop_mode = None
