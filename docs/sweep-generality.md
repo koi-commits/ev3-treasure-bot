@@ -49,7 +49,22 @@ and single-wheel crossing metric.
 
 ## Lab test list, session 2 (checks of the simulator's assumptions)
 
-Run each with `MISSION_MODE = "sweep"` or by hand; write the result into `docs/run-sheet-v3.csv`.
+### 0. Odometry test — run this FIRST (10 minutes; these numbers set the simulator noise)
+
+Fresh battery, the competition floor, tyre NOT in the plow unless stated. Write every
+number into `docs/run-sheet-v3.csv` (one row per trial).
+
+| # | what | how | write down | sets in the sim |
+|---|---|---|---|---|
+| 0a | straight 1 m, 3× | mark the axle centre on the floor, `drive.straight(1000)`, measure the real distance with a tape | real mm per 1000 mm commanded | `odo_dist_scale` (= 1000 / real); also fix `WHEEL_DIAMETER_MM` by the same ratio |
+| 0b | 4 × 90° in place, 3× | square the robot on a line (or a ruler on the floor), `drive.turn(90)` four times, square again | final heading error in degrees (protractor or the two-spot squaring: `atan2(dL - dR, 64)`) | per-turn error / 360 -> `odo_turn_scale`; spread across the 3 trials -> `turn_slip_sd`; fix `AXLE_TRACK_MM` by the mean |
+| 0c | 4 × 90° while pushing the tyre (tyre seated) | same as 0b with the touch pressed | extra heading error vs 0b | carry slip (`carry_walk_deg`) |
+| 0d | 10-lane mini sweep, 1× | empty arena, `MISSION_MODE = "sweep"`, stop after 10 lanes (CENTER button) | robot end position vs the `POSE` it printed last (tape from two walls), `turn_k` in the SUMMARY | end-position error / 10 lanes -> overall drift; compare with the sim's ±3 % run |
+
+Pass for this strategy: 0a within ±1 % and 0b within ±2° per 360° after recalibration. If 0b
+spread is > 2°, turn slip is worse than the simulator's 1 % and the lane spacing must shrink.
+
+### 1–6. Further checks (write results into `docs/run-sheet-v3.csv`)
 
 1. **Off-centre tyre on a turn.** Put the tyre in the plow 10–20 mm off-centre (touch pressed),
    drive an arc to the side *away from* the tyre (40 mm/s at 35 °/s, then 70 mm/s at 35 °/s),
