@@ -49,3 +49,40 @@ class LabMeasurementsTests(unittest.TestCase):
             while not sim.maneuver_done():
                 sim.advance(5)
         self.assertAlmostEqual(-math.degrees(sim.th), 2.7, delta=0.05)
+
+    def test_printed_paper_has_white_ink_surrounded_by_red(self):
+        from sim import PRINTED_RED_MARK, RED_MARK, WHITE
+
+        marker = (300.0, 300.0, 450.0, 450.0, PRINTED_RED_MARK)
+        sim = Sim(markers=[marker])
+        self.assertIs(sim.surface_at(375, 375), WHITE)
+        self.assertEqual([sim.surface_at(x, 375)["rgb"] for x in (363, 387)],
+                         [RED_MARK["rgb"], RED_MARK["rgb"]])
+
+    def test_brief_white_after_red_is_not_used_to_anchor(self):
+        from types import SimpleNamespace as NS
+        from test_v3_safety import mission_functions
+
+        pose = NS(x=0, y=0, heading=0)
+        ctx = NS(odom_trusted=True, odom=pose, sense=NS(marker_enabled=True),
+                 recent_red_spot=[None, None])
+        env = mission_functions(
+            "mark_paper_white", "paper_sample", ctx=ctx, FINISH="finish",
+            SPOTS=((67, 32), (67, -32)), hypot=math.hypot,
+            sensor_samples=lambda s: [(0, s)],
+            ahead=lambda x, y, heading, f, side: (x + f, y + side),
+        )
+        red = NS(label="finish", white=False)
+        ink = NS(label="white", white=True)
+        env["mark_paper_white"](red)
+        pose.x = 5
+        env["mark_paper_white"](ink)
+        self.assertTrue(env["paper_sample"](ink))
+        self.assertTrue(ink.white)
+        self.assertEqual(ink.label, "white")
+        pose.x = 10
+        env["mark_paper_white"](red)
+        pose.x = 45
+        tape = NS(label="white", white=True)
+        env["mark_paper_white"](tape)
+        self.assertFalse(env["paper_sample"](tape))

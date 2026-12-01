@@ -28,3 +28,9 @@ The matched runs use realistic noise, three tyre placements per seed, and standa
 | **Total** | | | **92** | **93** |
 
 The never-touched counts were 34 and 32. No former “other” run ended in the right-guard odometry wait, a completed sweep, or a stand-alone blind-retreat cap. The grid sweep uses its own straight-line and emergency squaring logic. The archived [placement and fixed-scale tables](sweep-lab-calibration.md#step-1--calibrated-defaults) apply to this diagnostic commit.
+
+## Printed paper and hardware corrections
+
+The left and right motors are configured on C and B, respectively. The mission reads the ports from config through the hardware module. Both colour spots are 67 mm ahead of the axle, 32 mm off centre, and 7 mm above the floor. The simulator uses the measured floor and tape reflection of each spot. Its 2D geometry already represents the measured horizontal offsets.
+
+The lab simulator profile models a centered white “1” on the 150 mm red square. The simulated glyph dimensions are an assumption because the print dimensions were unavailable. A short white run after genuine red on the same spot can still trigger braking, but is excluded from white-line fixes. Red geometry still comes from genuine red hits on either spot.

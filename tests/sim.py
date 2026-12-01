@@ -96,6 +96,7 @@ class Until:
 FLOOR = {"refl": 3.3, "rgb": (5, 5, 5)}
 WHITE = {"refl": 33.2, "rgb": (24, 23, 22)}
 RED_MARK = {"refl": 22.6, "rgb": (20, 7, 6)}       # Synthetic, above the floor/line midpoint.
+PRINTED_RED_MARK = dict(RED_MARK, white_one=True)
 BLUE_MARK = {"refl": 12.0, "rgb": (5, 8, 16)}
 RIGHT_REFLECTION = (4.3, 78.5)
 LAB_TURN_BIAS_DEG = 1.35  # Positive in DriveBase coordinates (clockwise).
@@ -255,6 +256,15 @@ class Sim:
     def surface_at(self, px, py):
         for (x0, y0, x1, y1, surf) in self.markers:
             if x0 <= px <= x1 and y0 <= py <= y1:
+                if surf.get("white_one"):
+                    # Model the centered white stem, flag and foot. Print
+                    # dimensions are an assumption within the measured square.
+                    x = px - (x0 + x1) / 2
+                    y = py - (y0 + y1) / 2
+                    if ((-3 <= x <= 3 and -22 <= y <= 22)
+                            or (-10 <= x <= 3 and 15 <= y <= 22)
+                            or (-10 <= x <= 10 and -22 <= y <= -16)):
+                        return WHITE
                 return surf
         inside = 0 <= px <= self.W and 0 <= py <= self.H
         if inside:

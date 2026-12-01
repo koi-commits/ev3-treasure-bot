@@ -113,8 +113,10 @@ def run_one(args, arena=LAB_ARENA, lab_calibration=True):
     import evaluate as E
     from diagnostics_v3 import Diagnostics
     from harness import press_right, run_script
-    from sim import Sim
+    from sim import PRINTED_RED_MARK, Sim
     start, tyre, mk, odo = scenario(seed, placement, arena, paper)
+    if lab_calibration:
+        mk = (*mk[:4], PRINTED_RED_MARK)
     odo.update(turn_slip_sd=slip, lab_turns=lab_calibration)
     if odo_scale is not None:
         odo["odo_dist_scale"] = odo["odo_turn_scale"] = odo_scale

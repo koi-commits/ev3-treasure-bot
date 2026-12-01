@@ -24,8 +24,8 @@ from pybricks.parameters import Direction, Port
 # 1. Ports  —— 已由 src/diag.py 实机扫描确认
 # ============================================================
 # 2026-11-17 硬件 v3（官方 Robot Educator 驱动底座）：端口全部重排，尚未在实物上复核。
-LEFT_MOTOR_PORT = Port.B        # [TBD] 左轮 B（旧底盘为 A）
-RIGHT_MOTOR_PORT = Port.C       # [TBD] 右轮 C（旧底盘为 D）
+LEFT_MOTOR_PORT = Port.C        # Lab motor wiring
+RIGHT_MOTOR_PORT = Port.B
 COLOR_SENSOR_PORT = Port.S3     # 左侧朝下颜色传感器（巡线用这一个，边在左侧）
 COLOR_SENSOR_RIGHT_PORT = Port.S4  # 右侧朝下颜色传感器（2026-11-24 新增；缺了 hardware.color_right = None）
 TOUCH_SENSOR_PORT = Port.S1     # [TBD] 触感：V 形推板顶点（口袋深处）

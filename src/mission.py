@@ -186,6 +186,7 @@ class Ctx:
         self.tyre_pt = None          # latest tyre estimate (odometry frame)
         self.marker_first = False   # full grid mode with GRID_MARKER_FIRST enabled
         self.touch_point = None      # tyre estimate at the debounced touch
+        self.recent_red_spot = [None, None]
         self.finding_marker = False # sweep fallback until there is a usable red estimate
         self.scan_marker = False     # grid_marker_scan: stop a lane once the paper is passed
         self.hug_d0 = 0
@@ -380,11 +381,11 @@ async def square_on_line(target):
         d = abs(drive.distance() - d0)
         if dl is None and is_boundary_left(s):
             dl = d
-            red = red or s.label == FINISH
+            red = red or paper_sample(s)
         r = s.right
         if dr is None and r is not None and is_boundary_left(r):
             dr = d
-            red = red or r.label == FINISH
+            red = red or paper_sample(r)
         if (dl is not None and dr is not None) or d >= config.SQUARE_CREEP_MAX_MM \
                 or ctx.captured or ctx.stall_ms >= config.STALL_MS:
             break
@@ -426,6 +427,7 @@ async def tick():
     await odom_update()
     ctx.n += 1
     o = ctx.odom
+    mark_paper_white(s)
     b = is_boundary(s)
     if b:
         ctx.white_n += 1
@@ -434,7 +436,7 @@ async def tick():
                          else is_boundary_left(s))
         hit = s if left_boundary else s.right
         which = 0 if hit is s else 1
-        ctx.boundary_kind = "red" if hit.label == FINISH else "white"
+        ctx.boundary_kind = "red" if paper_sample(hit) else "white"
         if ctx.odom_trusted:
             ctx.last_white = (o.x, o.y)
         ctx.last_white_ms = ctx.now()
@@ -442,7 +444,7 @@ async def tick():
             ctx.white_backoff = 0.0
         if not ctx.prev_white and ctx.odom_trusted:
             point = ahead(o.x, o.y, o.heading, SPOTS[which][0], SPOTS[which][1])
-            if hit.white and len(ctx.white_hits) < 24:
+            if hit.white and not paper_sample(hit) and len(ctx.white_hits) < 24:
                 # 白带前沿的触碰点：它们都躺在同一条墙线上，用来拟合墙的方向
                 ctx.white_hits.append(point)
             ctx.onsets += 1
@@ -544,6 +546,28 @@ def near_any(p, pts, tol):
 
 def dot(p, q):
     return p[0]*q[0] + p[1]*q[1]
+
+
+def mark_paper_white(s):
+    """Retain physical braking evidence and quarantine possible paper ink as a wall fix."""
+    if not ctx.odom_trusted or not ctx.sense.marker_enabled:
+        return
+    o = ctx.odom
+    for which, spot in sensor_samples(s):
+        if spot.label != FINISH and not spot.white:
+            ctx.recent_red_spot[which] = None
+            continue
+        p = ahead(o.x, o.y, o.heading, SPOTS[which][0], SPOTS[which][1])
+        if spot.label == FINISH:
+            ctx.recent_red_spot[which] = p
+        else:
+            previous = ctx.recent_red_spot[which]
+            if previous is not None and hypot(p[0] - previous[0], p[1] - previous[1]) <= 25.0:
+                spot.paper_white = True
+
+
+def paper_sample(spot):
+    return spot.label == FINISH or getattr(spot, "paper_white", False)
 
 
 def is_boundary_left(s):
@@ -794,6 +818,7 @@ def invalidate_guard_odometry():
         return
     ctx.odom_trusted = False
     ctx.last_white = None
+    ctx.recent_red_spot = [None, None]
     for points in (ctx.white_hits, ctx.boundary_hits, ctx.fix_hits,
                    ctx.edge_trace, ctx.path, ctx.marker_pts):
         points.clear()
@@ -2851,13 +2876,13 @@ async def square_measure(target, limit, speed=None):
             m["dl"] = d
             m["pl"] = (o.x, o.y, o.heading)
             m["kl"] = s.label
-            m["red"] = m["red"] or s.label == FINISH
+            m["red"] = m["red"] or paper_sample(s)
         r = getattr(s, "right", None)
         if m["dr"] is None and r is not None and is_boundary_left(r):
             m["dr"] = d
             m["pr"] = (o.x, o.y, o.heading)
             m["kr"] = r.label
-            m["red"] = m["red"] or r.label == FINISH
+            m["red"] = m["red"] or paper_sample(r)
         if (m["dl"] is not None and m["dr"] is not None) or d >= limit \
                 or ctx.captured or ctx.pressed_n > 0 or ctx.stall_ms >= config.STALL_MS:
             break
@@ -3279,7 +3304,7 @@ def snap_spot_to_wall(s):
     a = ctx.arena
     o = ctx.odom
     for which, ss in sensor_samples(s):
-        if not ss.white or ss.label == FINISH:
+        if not ss.white or paper_sample(ss):
             continue
         p = ahead(o.x, o.y, o.heading, SPOTS[which][0], SPOTS[which][1])
         d, k, side = a.nearest_wall(p[0], p[1])
@@ -3322,7 +3347,7 @@ async def grid_side_touch(s, F, end_side, G):
     if d >= config.GRID_SIDE_TOL_MM or a.offset(G, side, o.x, o.y) <= d:
         return "end"
     if not ctx.side_on:
-        if ss.label != FINISH:
+        if not paper_sample(ss):
             if a.known[G][side]:
                 u, v = a.axes[G]
                 shift = clamp(d * (1.0 if side == 1 else -1.0), -config.GRID_SIDE_TOL_MM,
