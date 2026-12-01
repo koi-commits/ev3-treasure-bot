@@ -78,6 +78,13 @@ class Abort(Exception):
     pass
 
 
+class TouchInterrupt(Exception):
+    """v4: the touch sensor confirmed a capture during a manoeuvre that is not
+    about the tyre (localization, lanes, turns). The robot has braked; the
+    main loop switches to capture / delivery."""
+    pass
+
+
 class Ctx:
     """整场任务共享状态 + 统计。"""
 
@@ -178,6 +185,8 @@ class Ctx:
         self.hug_d0 = 0
         self.side_d0 = 0
         self.raw_at_fix = None       # raw encoder angle at the last squaring (turn-scale learning)
+        self.replan = False          # arena size learned mid-pass: plan the lanes again
+        self.touch_irq = False       # TouchInterrupt armed (grid main loop, outside the capture flow)
         self.paper = None            # (wall k, side, along centre, inside depth) from grid_measure_paper
 
     def now(self):
@@ -185,6 +194,14 @@ class Ctx:
 
 
 ctx = None
+
+
+def touch_irq():
+    """Brake and hand over to the capture flow (v4 grid, when armed)."""
+    if getattr(ctx, "touch_irq", False) and ctx.captured and not ctx.carrying:
+        drive.brake()
+        ctx.touch_irq = False
+        raise TouchInterrupt()
 
 
 def ev(*args):
@@ -415,6 +432,7 @@ async def tick():
         if not ctx.carrying and ctx.pressed_n >= config.TOUCH_DEBOUNCE_N and not ctx.captured:
             ctx.captured = True
             ev("touch captured")
+            touch_irq()
     else:
         ctx.pressed_n = 0
 
@@ -511,6 +529,18 @@ async def _settle(timeout_ms):
         await wait(PERIOD)
         t += PERIOD
         await odom_update()
+        if getattr(ctx, "grid", False) and not ctx.carrying:
+            # A blocking turn/straight must also stop the moment the plow
+            # captures something (the plow corner sweeps 154 mm on a turn).
+            if await read_touch():
+                ctx.pressed_n += 1
+                ctx.last_press = ctx.now()
+                if ctx.pressed_n >= config.TOUCH_DEBOUNCE_N and not ctx.captured:
+                    ctx.captured = True
+                    ev("touch captured (manoeuvre)")
+                    touch_irq()
+            else:
+                ctx.pressed_n = 0
         if t > timeout_ms:
             drive.brake()
             ev("move timeout")
@@ -2375,10 +2405,29 @@ def geofence_grid(heading=None, carrying=None):
         return 1e9
     h = ctx.odom.heading if heading is None else heading
     carrying = ctx.carrying if carrying is None else carrying
+    extra = config.GRID_UNKNOWN_WALL_MM
     if carrying:
-        return a.clearance(ctx.odom.x, ctx.odom.y, h, config.OBJ_LEAD_MM, 0.0) - config.CARRY_FENCE_MM
+        # Touch pressed: the plow front never goes over a line (only the final
+        # push onto the paper, which runs without a fence, may).
+        tyre = a.clearance(ctx.odom.x, ctx.odom.y, h, config.OBJ_LEAD_MM, 0.0,
+                           unknown_extra=extra) - config.CARRY_FENCE_MM
+        plow = a.clearance(ctx.odom.x, ctx.odom.y, h, config.PLOW_FRONT_MM,
+                           config.PLOW_TIP_HALF_MM, unknown_extra=extra)
+        return tyre if tyre < plow else plow
     return a.clearance(ctx.odom.x, ctx.odom.y, h, config.PLOW_FRONT_MM,
-                       config.PLOW_TIP_HALF_MM) - config.GEOFENCE_MARGIN_MM
+                       config.PLOW_TIP_HALF_MM, unknown_extra=extra) - config.GEOFENCE_MARGIN_MM
+
+
+def slow_speed(room, top=None):
+    """Full speed far from a line, ramping to GRID_SLOW_SPEED over the last
+    GRID_SLOW_ZONE_MM of room."""
+    top = config.SWEEP_SPEED if top is None else top
+    lo = config.GRID_SLOW_SPEED
+    if room >= config.GRID_SLOW_ZONE_MM:
+        return top
+    if room <= 0:
+        return lo
+    return lo + (top - lo) * room / config.GRID_SLOW_ZONE_MM
 
 
 def rear_room():
@@ -2439,12 +2488,12 @@ async def grid_straight(mm, speed=None):
         if rem <= 1.0 or ctx.stall_ms >= config.STALL_MS:
             break
         if sign > 0:
-            if (ctx.captured and not ctx.carrying) or is_boundary(s):
+            if (ctx.captured or ctx.pressed_n > 0) and not ctx.carrying or is_boundary(s):
                 break
             room = geofence_grid()
         else:
             room = rear_room()
-        v = min(speed, 25.0 + 2.0 * rem)
+        v = min(slow_speed(room, speed), 25.0 + 2.0 * rem)
         if room <= v * PERIOD / 1000.0 + 1.0:
             break
         hold_heading(sign * v, h)
@@ -2527,7 +2576,7 @@ async def square_measure(target, limit, speed=None):
             m["kr"] = r.label
             m["red"] = m["red"] or r.label == FINISH
         if (m["dl"] is not None and m["dr"] is not None) or d >= limit \
-                or ctx.captured or ctx.stall_ms >= config.STALL_MS:
+                or ctx.captured or ctx.pressed_n > 0 or ctx.stall_ms >= config.STALL_MS:
             break
         hold_heading(speed, target)
         await wait(PERIOD)
@@ -2539,6 +2588,7 @@ async def square_measure(target, limit, speed=None):
 async def square_free():
     """Square up on the wall ahead without any axis estimate (localization).
     Returns (normal_heading, line_value) in the odometry frame, or None."""
+    ctx.phase = "loc_square"
     limit = config.SQUARE_FREE_BACK_MM + config.SQUARE_FREE_CREEP_MM
     await straight(-config.SQUARE_FREE_BACK_MM)
     passes = config.GRID_SQUARE_PASSES
@@ -2678,6 +2728,7 @@ async def grid_drive_to_wall(F, side, G, gs, off):
     sees the line, then square on it (sets an unknown wall). Returns 'ok',
     'capture' or 'fail'."""
     a = ctx.arena
+    ctx.phase = "loc_drive"
     h = a.heading(F, side)
     await grid_turn_to(h)
     sgn = lane_sign(h, a.heading(G, 1 - gs))
@@ -2695,8 +2746,9 @@ async def grid_drive_to_wall(F, side, G, gs, off):
             return "fail"
         cur = a.offset(G, gs, ctx.odom.x, ctx.odom.y)
         corr = clamp(config.GRID_CT_GAIN * (off - cur), -config.GRID_CT_MAX_DEG, config.GRID_CT_MAX_DEG)
-        hold_heading(config.SWEEP_SPEED, wrap180(h + sgn * corr))
+        hold_heading(config.GRID_LOC_SPEED, wrap180(h + sgn * corr))
         await wait(PERIOD)
+    ctx.phase = "loc_square"
     q = await grid_square_known(F, side, True)
     if q == "capture":
         return "capture"
@@ -2728,6 +2780,7 @@ async def grid_localize():
     if r is None:
         return "capture" if ctx.captured else "fail"
     normal, w1 = r
+    p1 = (ctx.odom.x, ctx.odom.y)
     a = Arena(normal, config.ARENA_INTERIOR_W_MM, config.ARENA_INTERIOR_H_MM)
     a.set_wall(0, 1, w1)
     ctx.arena = a
@@ -2737,7 +2790,7 @@ async def grid_localize():
     ev("arena axis {:.1f} W1 at {:.0f}".format(normal, w1))
     side2 = 1
     legs = [(1, side2, 0, 1)]
-    if config.GRID_LOC_ALL_WALLS:
+    if config.GRID_LOC_WALLS >= 4:
         legs += [(1, 1 - side2, 0, 1), (0, 0, 1, 1 - side2)]
     for F, side, G, gs in legs:
         off = config.GRID_LOC_OFFSET_MM
@@ -2762,6 +2815,18 @@ async def grid_localize():
         if ctx.frame is None:
             ctx.corner_side = side2
             make_frame()
+            if config.GRID_LOC_WALLS < 4:
+                # Only the start-corner walls are measured. The distance driven
+                # along W1 to W2 may already prove that W1 is a long wall;
+                # otherwise both sizes stay unknown (fences use the short prior)
+                # and the first lane-end squaring that finds no line there
+                # switches that axis to the long prior.
+                d = abs(a.bounds[1][side2] - a.coord(1, p1[0], p1[1]))
+                if d > a.short + 60.0:
+                    a.set_dim(1, a.long)
+                    a.set_dim(0, a.short)
+                    log_arena()
+                ev("start corner only: W1 to W2 {:.0f} mm, dims {}".format(d, a.dim))
     ev("localized: bounds", a.bounds, "dims", a.dim)
     return "ok"
 
@@ -2797,6 +2862,7 @@ async def grid_goto_lane(F, G, gs, off, end_side):
     reverse move has no sensor on the line, so with a drifted estimate a long
     one is how the robot leaves the arena."""
     a = ctx.arena
+    ctx.phase = "lane_change"
     cur = a.offset(G, gs, ctx.odom.x, ctx.odom.y)
     delta = off - cur
     ev("goto lane: cur {:.0f} -> {:.0f}".format(cur, off))
@@ -2907,13 +2973,48 @@ async def grid_discover(F, side, G):
     return r
 
 
+async def grid_learn_wall(F, side, G):
+    """Lane stopped at the fence of a wall that is only a prior. Outside the
+    corner zones: slow touch-aborting squaring there. Line found: the wall is
+    measured. No line and the arena size is still a guess: this axis is the
+    long one -> 'further' (the fence moves, the lane goes on) and the sweep
+    re-plans after this lane. In a corner zone: no creep, the prior stays."""
+    a = ctx.arena
+    x, y = ctx.odom.x, ctx.odom.y
+    if min(a.offset(G, 0, x, y), a.offset(G, 1, x, y)) < config.GRID_SQUARE_SIDE_MM:
+        return "end"
+    r = await grid_square_known(F, side, False)
+    if r == "capture":
+        return r
+    if a.known[F][side]:
+        return "end"
+    if r == "red":
+        p = ctx.boundary_hits[-1][0] if ctx.boundary_hits else seat_point()
+        q = a.coord(F, p[0], p[1])
+        opp = a.bounds[F][1 - side]
+        if opp is not None:
+            seen = abs(q - opp) + 40.0
+            dim = a.long if abs(seen - a.long) < abs(seen - a.short) else a.short
+            a.set_wall(F, side, opp + (dim if side == 1 else -dim))
+            on_wall_known(F)
+        return "end"
+    if a.dim[F] is None and a.dim[1 - F] is None:
+        ev("no line at the short prior: axis {} is the long one".format(F))
+        a.set_dim(F, a.long)
+        a.set_dim(1 - F, a.short)
+        log_arena()
+        ctx.replan = True
+        return "further"
+    return "end"
+
+
 async def grid_run_lane(F, G, gs, off, end_side):
     """One lane toward wall (F, end_side) at offset `off` from wall (G, gs).
     Ends at the plow geofence; an unknown wall is discovered slowly; a known
     one is used for squaring (heading + position). White under a spot ahead
     is an emergency brake."""
     a = ctx.arena
-    ctx.phase = "lane"
+    ctx.phase = "scan" if ctx.scan_marker else "lane"
     h = a.heading(F, end_side)
     sgn = lane_sign(h, a.heading(G, 1 - gs))
     ctx.side_on = False
@@ -2950,16 +3051,24 @@ async def grid_run_lane(F, G, gs, off, end_side):
                 drive.brake()
                 ev("lane: emergency brake (line ahead)")
                 ctx.emergency += 1
+                ctx.phase = "lane_emergency"
                 # The estimate said the wall was not there: allow a large fix.
                 r = await grid_square_known(F, end_side, True, config.GRID_EMERGENCY_FIX_MM)
                 return "capture" if r == "capture" else "end"
         else:
             ctx.side_on = False
-        room = geofence_grid()
+        # Fence along the LANE direction: while slanting into an edge lane the
+        # robot points up to GRID_EDGE_CT_MAX_DEG at the side wall, which must
+        # not read as "wall ahead" (the colour guard watches the side).
+        room = geofence_grid(h)
         if room <= config.SWEEP_SPEED * PERIOD / 1000.0 + 1.0:
             drive.brake()
+            ctx.phase = "lane_square"
             if not a.known[F][end_side]:
-                r = await grid_discover(F, end_side, G)
+                r = await grid_learn_wall(F, end_side, G)
+                if r == "further":
+                    ctx.phase = "scan" if ctx.scan_marker else "lane"
+                    continue
             elif ctx.scan_marker and scan_square_ok():
                 r = await grid_square_known(F, end_side, False)
             elif config.GRID_LANE_SQUARE and not ctx.scan_marker and \
@@ -2979,7 +3088,7 @@ async def grid_run_lane(F, G, gs, off, end_side):
             dw = max(config.GRID_HUG_MIN_MM, dn - config.GRID_HUG_RATE * abs(drive.distance() - ctx.hug_d0))
             want = dw if near == gs else D - dw
         corr = clamp(config.GRID_CT_GAIN * (want - cur), -ct_max, ct_max)
-        v = min(config.SWEEP_SPEED, 30.0 + room)
+        v = slow_speed(room)
         hold_heading(v, wrap180(h + sgn * corr))
         await wait(PERIOD)
 
@@ -3015,6 +3124,9 @@ async def grid_lanes(F, G, gs, end_side):
             return r
         if ctx.parked is not None and marker_center() is not None:
             return "parked"
+        if ctx.replan:
+            ctx.replan = False
+            return "replan"
         last = off
         k += 1
         end_side = 1 - end_side
@@ -3753,35 +3865,58 @@ async def grid_capture_flow(mode, parked=False):
 
 
 async def run_grid(mode):
-    """v4 main flow: seek -> localize -> lanes; capture -> deliver."""
+    """v4 main flow: seek -> localize -> lanes; capture -> deliver.
+
+    With GRID_TOUCH_INTERRUPT a confirmed touch in ANY phase outside the
+    capture flow (seek, wall measurement, lanes, lane changes, turns, squaring)
+    raises TouchInterrupt: the robot has braked and the flow switches to
+    capture / delivery instead of finishing the manoeuvre."""
     if not ctx.sense.marker_enabled:
         ev("WARN: no marker sensing (SENSE_MODE reflection)")
     if mode == "full" and not ctx.sense.marker_enabled:
         return "FAIL full needs markers (SENSE_MODE rgb + SIGNATURES)"
+    irq = config.GRID_TOUCH_INTERRUPT
     ctx.phase = "seek"
-    await start_check()
-    for attempt in range(4):
-        while True:
-            r = await seek_edge(False)
-            if r == "edge":
-                break
-            if r == "capture":
-                if mode == "capture":
-                    return "CAPTURED (touch, unverified)"
-                await park_early_capture()      # no frame yet: it will be swept again
-                continue
-            ev("seek retry with a new heading")
-            await rotate(random.randint(90, 180) * rand_sign())
-        r = await grid_localize()
-        if r == "ok":
+    ctx.touch_irq = irq
+    try:
+        await start_check()
+    except TouchInterrupt:
+        pass
+    for attempt in range(6):
+        try:
+            ctx.touch_irq = irq
+            if ctx.captured:
+                raise TouchInterrupt()
+            while ctx.frame is None:
+                r = await seek_edge(False)
+                if r == "capture":
+                    raise TouchInterrupt()
+                if r != "edge":
+                    ev("seek retry with a new heading")
+                    await rotate(random.randint(90, 180) * rand_sign())
+                    continue
+                r = await grid_localize()
+                if r == "capture":
+                    raise TouchInterrupt()
+                if r != "ok":
+                    ev("localize:", r)
+                    if ctx.frame is None:
+                        ctx.arena = None
+                        ctx.boundary = None
+            ctx.touch_irq = False
             break
-        ev("localize:", r)
-        if ctx.captured:
+        except TouchInterrupt:
+            ctx.touch_irq = False
+            drive.brake()
+            if mode == "capture":
+                return "CAPTURED (touch, unverified)"
+            # Before the start corner is known there is no frame to deliver
+            # in: leave the tyre (remembered in odometry) and localize first.
             ctx.carrying = False
             await park_early_capture()
-        if ctx.frame is None:
-            ctx.arena = None
-            ctx.boundary = None
+            if ctx.arena is not None and ctx.frame is None:
+                ctx.arena = None
+                ctx.boundary = None
     if ctx.arena is None or ctx.frame is None:
         return "FAIL localize"
     if mode == "full" and ctx.tyre_pt is not None:
@@ -3789,13 +3924,21 @@ async def run_grid(mode):
         res = await grid_capture_flow(mode, True)
         if res != "resume":
             return res
-    if mode == "sweep":
-        r = await grid_sweep(0)
-        return "END sweep {} marker={}".format(r, marker_center())
     passes = 0
     while passes < config.GRID_PASSES:
-        r = await grid_sweep(passes)
+        try:
+            ctx.touch_irq = irq
+            r = await grid_sweep(passes)
+        except TouchInterrupt:
+            r = "capture"
+        ctx.touch_irq = False
+        if mode == "sweep" and r != "capture":
+            return "END sweep {} marker={}".format(r, marker_center())
+        if r == "replan":
+            continue
         if r == "capture":
+            if mode == "sweep":
+                return "END sweep capture marker={}".format(marker_center())
             res = await grid_capture_flow(mode)
             if res != "resume":
                 return res

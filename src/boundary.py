@@ -199,7 +199,8 @@ class Arena(Boundary):
             hi = lo + d
         return lo, hi
 
-    def clearance(self, x, y, heading, front, half_width, known_only=False, parallel_min=None):
+    def clearance(self, x, y, heading, front, half_width, known_only=False, parallel_min=None,
+                  unknown_extra=0.0):
         """Like Boundary.clearance, for the corner points (front, +-half_width).
 
         A wall within ~20 deg of parallel to the travel direction is skipped
@@ -207,7 +208,8 @@ class Arena(Boundary):
         on that line and a 1 deg drift must not read as 'wall ahead'; side
         contact is the colour guard's job. With parallel_min set (reverse moves:
         no sensor watches the line) such a wall still fences the robot centre:
-        it stays at least parallel_min inside it.
+        it stays at least parallel_min inside it. A wall that is still only a
+        prior (not measured) is treated as unknown_extra mm closer.
         """
         a = -heading * pi / 180
         fx, fy = cos(a), sin(a)
@@ -229,6 +231,8 @@ class Arena(Boundary):
             else:
                 pts = ((front, -half_width), (front, half_width))
                 margin = 0.0
+            if not self.known[k][1 if speed > 0 else 0]:
+                margin += unknown_extra
             for f, lateral in pts:
                 p = u * (x + f * fx - lateral * fy) + v * (y + f * fy + lateral * fx)
                 r = ((wall - p) / speed) - margin / abs(speed)

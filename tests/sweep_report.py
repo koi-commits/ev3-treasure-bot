@@ -158,6 +158,35 @@ def summarize(runs):
                 coverage=sum(r["coverage"] for r in runs) / n if n else 0.0)
 
 
+def _count(runs, pred):
+    return sum(1 for r in runs if pred(r))
+
+
+def _phases(runs, key):
+    c = {}
+    for r in runs:
+        ph = r.get(key)
+        if ph is not None:
+            c[ph] = c.get(ph, 0) + 1
+    return ", ".join("%s %d" % (k, v) for k, v in sorted(c.items(), key=lambda kv: -kv[1])) or "-"
+
+
+def breakdown(runs, places):
+    """Failure breakdown under the table (same runs)."""
+    lines = ["| placement | tyre pushed out, by phase | robot left arena, by phase | claimed DELIVERED, "
+             "not on paper | DELIVERY_UNCONFIRMED | marker never found |",
+             "|---|---|---|---|---|---|"]
+    for p in list(places) + ["all"]:
+        rr = runs if p == "all" else [r for r in runs if r["placement"] == p]
+        lines.append("| %s | %s | %s | %d | %d | %d |" % (
+            p, _phases([r for r in rr if r["pushed_out"]], "object_out_phase"),
+            _phases([r for r in rr if r["robot_out"]], "robot_out_phase"),
+            _count(rr, lambda r: r["result"].startswith("DELIVERED") and not r["delivered"]),
+            _count(rr, lambda r: "UNCONFIRMED" in r["result"]),
+            _count(rr, lambda r: "marker not found" in r["result"])))
+    return "\n".join(lines)
+
+
 def table(summaries):
     lines = ["| placement | n | delivered | tyre pushed out | tyre never touched | robot left arena "
              "| median time (all / delivered) | sim coverage |",
@@ -196,6 +225,9 @@ def main():
     sums = [(p, summarize([r for r in runs if r["placement"] == p])) for p in places]
     sums.append(("all", summarize(runs)))
     print(table(sums))
+    print()
+    print(breakdown(runs, places))
+    print()
     for p in places:
         bad = [r for r in runs if r["placement"] == p and not r["delivered"]]
         print("- %s failures: %s" % (p, ", ".join(

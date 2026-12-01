@@ -491,7 +491,8 @@ GRID_RELEASE_BACK_MM = 130.0    # 放下轮胎后倒车（原地转时推板角�
 GRID_AVOID_MM = 140.0           # 去站位点的直线离轮胎这么近就绕一个点
 GRID_DETOUR_MM = 220.0
 GRID_LOC_OFFSET_MM = 165.0      # 定位时沿墙走的车体中心离墙距离（推板覆盖 110..220 mm：避开 40..100 mm 的靠边/角落轮胎）
-GRID_LOC_ALL_WALLS = True       # 定位时量完四面墙（三次对线）：车道永远不需要"压线找墙"
+GRID_LOC_WALLS = 4              # 定位时对线的墙数：2 = 只量起始角的两面墙（另两面用场地先验 + 车道末端/侧碰学习）；
+                                # 4 = 先量完四面墙（三次长距离横穿，常把路上的轮胎推进墙里）
 GRID_LOC_SIDESTEP_MM = 130.0   # 定位途中碰到轮胎：放下，换一条离墙更远的线再走
 GRID_SCAN_OFFSET_MM = 42.0      # 空推板找色标时车体中心离线距离：靠墙光斑在线内 10 mm（纸在场内部分最浅 ~18 mm 也能看见）
 GRID_TARGET_SLACK_MM = 18.0     # 交付目标深度 = (纸内沿深度 + 这个) / 2：轮胎卡在臂上时比 OBJ_LEAD 靠前约 18 mm（仿真）
@@ -514,3 +515,8 @@ GRID_SIDE_RUN_MM = 80.0        # 侧墙接触时光斑在线上最多走这么�
 GRID_REAR_PARALLEL_MM = 40.0   # 倒车时与车身近平行的墙：车体中心至少留在线内这么多（倒车没有传感器看线）
 GRID_EMERGENCY_FIX_MM = 150.0  # 急停（光斑意外见线）后对线：允许的里程计位置修正上限
 GRID_REV_MAX_MM = 150.0        # 倒车横移的最大距离（更长的横移一律车头在前，光斑看线）
+GRID_LOC_SPEED = 60.0           # 定位横穿（墙位置未知，无法按距离减速）的速度
+GRID_UNKNOWN_WALL_MM = 0.0      # 只来自先验的墙：围栏多留这么多
+GRID_SLOW_ZONE_MM = 0.001         # 离围栏最后这么远内减速
+GRID_SLOW_SPEED = 30.0          # 减速到这个速度（mm/s）
+GRID_TOUCH_INTERRUPT = False    # 定位/车道/换道/原地转/对线中触碰一确认：立即刹车，转入捕获/交付
