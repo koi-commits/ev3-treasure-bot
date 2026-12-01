@@ -1,0 +1,23 @@
+[pbrun] hub=Platypus
+.\pbrun.cmd : Connected to Platypus (EV3 brick, firmware 4.1.2).
+所在位置 行:1 字符: 154
++ ... alse); cd 'D:\ev3机器人作业\ev3-gh'; .\pbrun.cmd src\_odom.py 2>&1 | Tee-O ...
++                                     ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (Connected to Pl...irmware 4.1.2).:String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+WHEEL_DIAMETER_MM = 54.7  AXLE_TRACK_MM = 110.9
+STRAIGHT 1000 #1: RIGHT
+straight1 odom_mm = 1000.0  (measure real A1)
+STRAIGHT 1000 #2: RIGHT
+straight2 odom_mm = 1000.0  (measure real A2)
+TURN +360 #1: RIGHT
+turn360_1 odom_deg = 359.9  (measure heading error e1)
+TURN +360 #2: RIGHT
+turn360_2 odom_deg = 359.4  (measure heading error e2)
+TURN +360 #3: RIGHT
+turn360_3 odom_deg = 359.9  (measure heading error e3)
+TURN +360 #4: RIGHT
+turn360_4 odom_deg = 359.4  (measure heading error e4)
++90/-90 x10: RIGHT
+turn90_pair_x10 odom_deg = 0.5  (measure final heading error)

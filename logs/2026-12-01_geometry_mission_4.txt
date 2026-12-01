@@ -1,0 +1,10 @@
+[pbrun] hub=Platypus
+.\pbrun.cmd : Could not connect to Platypus.
+所在位置 行:1 字符: 178
++ ...  Start-Sleep -Seconds 6; .\pbrun.cmd src\_geo_mission.py 2>&1 | Tee-O ...
++                              ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (Could not connect to Platypus.:String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+Check the hub is switched on and in range, then try again.
+[pbrun] connect failed

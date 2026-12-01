@@ -1,0 +1,9 @@
+.\pbrun.cmd : Bluetooth cannot be used: KWKYA is switched off. Turn Bluetooth on.
+所在位置 行:1 字符: 154
++ ... ); cd 'D:\ev3机器人作业\ev3-gh'; .\pbrun.cmd src\check_env.py 2>&1 | Tee-O ...
++                                 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (Bluetooth canno...n Bluetooth on.:String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+Switch Bluetooth on, then try again.
+[pbrun] no hub found - is the EV3 switched on and the USB cable plugged in?
