@@ -139,7 +139,8 @@ class Sim:
                  geom=None, contact_mu=0.3, load_noise=2.5, coast_decel=900.0, brake_decel=2000.0,
                  legacy_objects=False, sensor_lat=None, battery_mv=7480,
                  battery_events=(), gyro_drift_dpm=1.0, gyro_noise=0.5,
-                 touch_eps=1.0, odo_angle_noise=0.08, right_sensor=None, turn_slip_sd=0.0):
+                 touch_eps=1.0, odo_angle_noise=0.08, right_sensor=None, turn_slip_sd=0.0,
+                 carry_walk_deg=0.0):
         self.W, self.H, self.band = W, H, band
         self.outside = FLOOR if outside == "floor" else WHITE
         self.x, self.y, self.th = start
@@ -214,7 +215,9 @@ class Sim:
         # N(0, turn_slip_sd)，真实转角 = 编码器转角 × (1 + 误差)。默认 0（旧测试不变）。
         self.turn_slip_sd = turn_slip_sd
         self.turn_slip = 0.0
-        self._slip_rng = _Random(seed * 104729 + 7) if turn_slip_sd else None
+        # 推着轮胎时的额外打滑：触碰按着时航向随机游走，每 100 mm 行程 sd carry_walk_deg（默认 0）。
+        self.carry_walk_deg = carry_walk_deg
+        self._slip_rng = _Random(seed * 104729 + 7) if (turn_slip_sd or carry_walk_deg) else None
         # 触碰挡板：由 step() 每步更新（mock 的 TouchSensor.pressed() 读这个属性）
         self.touch_pressed = False
         self.touch_eps = touch_eps
@@ -291,7 +294,7 @@ class Sim:
         self.man = {"kind": "d", "start": self.dist_acc, "target": mm, "speed": abs(speed)}
 
     def cmd_turn(self, deg, rate):
-        if self._slip_rng is not None:
+        if self._slip_rng is not None and self.turn_slip_sd:
             self.turn_slip = self._slip_rng.gauss(0, self.turn_slip_sd)
         self.stop_mode = None
         self.man = {"kind": "a", "start": self.ang_acc, "target": deg, "speed": abs(rate)}
@@ -441,6 +444,9 @@ class Sim:
 
         slip = self.turn_slip if (self.man is not None and self.man["kind"] == "a") else 0.0
         nth = self.th - math.radians(self.w) * dt * (1.0 + slip)
+        if self.carry_walk_deg and self.touch_pressed and self.v:
+            step_mm = abs(self.v) * dt
+            nth += math.radians(self._slip_rng.gauss(0, self.carry_walk_deg) * math.sqrt(step_mm / 100.0))
         nx = self.x + self.v * dt * math.cos(nth)
         ny = self.y + self.v * dt * math.sin(nth)
         if self.v > 0 and (self._blocked(nx, ny, nth) or self._immovable_contact(nx, ny, nth)):

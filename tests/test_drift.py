@@ -18,7 +18,9 @@ for p in (os.path.join(HERE, "mock"), HERE, os.path.join(HERE, "..", "src")):
 
 import sweep_report as R  # noqa: E402
 
-BOUNDS = {0.90: (1, 1), 0.95: (1, 6), 1.05: (2, 2), 1.10: (2, 3)}   # (robot out, tyre out) of 12
+# Re-measured 2026-12-01 under the round-3 noise (adds a 0.5 deg/sqrt(100 mm) heading walk
+# while pushing): only 0.95 changed (tyre out 6 -> 7, robot out 1 -> 0).
+BOUNDS = {0.90: (1, 1), 0.95: (1, 7), 1.05: (2, 2), 1.10: (2, 3)}   # (robot out, tyre out) of 12
 
 
 class DriftRegressionTests(unittest.TestCase):

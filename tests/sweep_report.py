@@ -9,9 +9,10 @@ Tyre and red marker are placed ANYWHERE, split by tyre placement:
   corner     tyre centre 40-100 mm from two lines
 The 150 mm red paper lies on a random wall at a random position along it (corners
 included). The robot starts anywhere >= 150 mm inside, random heading. Each seed
-also draws a wheel-diameter / axle-track calibration error of up to +-1 % (no gyro:
-the heading comes from wheel odometry) and a random slip of sd 1 % on every in-place
-turn, so heading drift without a gyro is part of the test.
+also draws a wheel-diameter and an axle-track calibration error, each uniform in +-3 %
+(no gyro: heading comes from wheel odometry), a random slip of sd 1 % on every in-place
+turn, and a heading random walk of 0.5 deg per sqrt(100 mm) while pushing the tyre
+(round-3 default noise). --odo-scale fixes both scale errors instead.
 
 Ground truth only (the controller never sees it):
   delivered      tyre centre on the inside part of the paper and not out
@@ -44,6 +45,8 @@ MARKER_SIDE = 150.0
 PLACEMENTS = ("centre", "near_edge", "corner")
 BASE = 51000
 ODO_SCALE = None                         # --odo-scale: fixed wheel/axle scale error for drift regressions
+ODO_RANGE = 0.03                         # per-run wheel / axle scale error, uniform +-3 % (round 3 default)
+CARRY_WALK = 0.5                         # heading random walk while pushing the tyre, deg per sqrt(100 mm)
 TURN_SLIP = 0.01                         # random slip per in-place turn (sd, fraction of the turn)
 
 
@@ -84,8 +87,9 @@ def scenario(seed, placement):
         if math.hypot(tx - start[0], ty - start[1]) < 230:
             continue
         break
-    odo = dict(odo_dist_scale=rng.uniform(0.99, 1.01), odo_turn_scale=rng.uniform(0.99, 1.01),
-               turn_slip_sd=TURN_SLIP)
+    odo = dict(odo_dist_scale=1.0 + rng.uniform(-1.0, 1.0) * ODO_RANGE,
+               odo_turn_scale=1.0 + rng.uniform(-1.0, 1.0) * ODO_RANGE,
+               turn_slip_sd=TURN_SLIP, carry_walk_deg=CARRY_WALK)
     tyre = {"x": tx, "y": ty, "r": TIRE_R, "load": 20}
     return start, tyre, mk, odo
 
@@ -125,7 +129,7 @@ def run_one(args):
     r = dict(seed=seed, placement=placement, result=res[0][8:] if res else "(no result)",
              delivered=delivered, pushed_out=bool(o["out"]),
              never_touched="first_push_t" not in o,
-             seated="captured_t" in o, robot_out=bool(s.robot_out),
+             seated="captured_t" in o, robot_out=bool(s.robot_out), wheel_beyond=bool(s.wheel_max_out > s.band),
              t=s.t / 1000.0, coverage=diag.result()["coverage"],
              coverage_grid=diag.result()["coverage_grid"],
              path_sig=hash(tuple(track)),
@@ -158,6 +162,7 @@ def summarize(runs):
     med = lambda v: v[len(v) // 2] if v else float("nan")
     return dict(n=n, delivered=k("delivered"), pushed_out=k("pushed_out"),
                 never_touched=k("never_touched"), robot_out=k("robot_out"),
+                wheel_beyond=k("wheel_beyond"),
                 median_t=med(ts), median_t_delivered=med(td),
                 coverage=sum(r["coverage"] for r in runs) / n if n else 0.0)
 
@@ -193,11 +198,12 @@ def breakdown(runs, places):
 
 def table(summaries):
     lines = ["| placement | n | delivered | tyre pushed out | tyre never touched | robot left arena "
-             "| median time (all / delivered) | sim coverage |",
-             "|---|---|---|---|---|---|---|---|"]
+             "| single wheel beyond the line | median time (all / delivered) | sim coverage |",
+             "|---|---|---|---|---|---|---|---|---|"]
     for name, s in summaries:
-        lines.append("| %s | %d | **%d** | %d | %d | %d | %.0f / %.0f s | %.0f%% |" % (
+        lines.append("| %s | %d | **%d** | %d | %d | %d | %d | %.0f / %.0f s | %.0f%% |" % (
             name, s["n"], s["delivered"], s["pushed_out"], s["never_touched"], s["robot_out"],
+            s["wheel_beyond"],
             s["median_t"], s["median_t_delivered"], 100 * s["coverage"]))
     return "\n".join(lines)
 
@@ -211,6 +217,8 @@ def main():
     ap.add_argument("--placements", default=",".join(PLACEMENTS))
     ap.add_argument("--odo-scale", type=float, default=None,
                     help="fix both odometry scale errors (e.g. 0.95 = encoders read 5%% short)")
+    ap.add_argument("--offset", type=int, default=0,
+                    help="first seed; 50 = the held-out set (seeds 50-99), never used for tuning")
     ap.add_argument("--slip", type=float, default=TURN_SLIP,
                     help="sd of the random slip per in-place turn (fraction), default 0.01")
     ap.add_argument("overrides", nargs="*")
@@ -222,7 +230,8 @@ def main():
     if a.logs:
         os.makedirs(a.logs, exist_ok=True)
     places = a.placements.split(",")
-    jobs = [(s, p, ov, a.logs, a.slip, a.odo_scale) for p in places for s in range(a.seeds)]
+    jobs = [(s, p, ov, a.logs, a.slip, a.odo_scale) for p in places
+            for s in range(a.offset, a.offset + a.seeds)]
     if a.jobs > 1:
         with Pool(a.jobs) as pool:
             runs = pool.map(run_one, jobs, chunksize=1)

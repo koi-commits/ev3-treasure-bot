@@ -108,7 +108,8 @@ class ReportScenarioTests(unittest.TestCase):
                     self.assertTrue(40.0 <= d[0] <= 100.0 and d[1] >= 150.0)
                 else:
                     self.assertTrue(40.0 <= d[0] <= 100.0 and 40.0 <= d[1] <= 100.0)
-                self.assertTrue(0.99 <= odo["odo_turn_scale"] <= 1.01)
+                self.assertTrue(0.97 <= odo["odo_turn_scale"] <= 1.03)
+                self.assertTrue(0.97 <= odo["odo_dist_scale"] <= 1.03)
 
     def test_scenarios_are_deterministic(self):
         self.assertEqual(R.scenario(7, "corner"), R.scenario(7, "corner"))
