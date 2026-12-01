@@ -185,6 +185,7 @@ class Ctx:
         self.hug_d0 = 0
         self.side_d0 = 0
         self.raw_at_fix = None       # raw encoder angle at the last squaring (turn-scale learning)
+        self.localized = False       # v4: grid_localize returned ok (arena + frame consistent)
         self.replan = False          # arena size learned mid-pass: plan the lanes again
         self.touch_irq = False       # TouchInterrupt armed (grid main loop, outside the capture flow)
         self.paper = None            # (wall k, side, along centre, inside depth) from grid_measure_paper
@@ -2336,6 +2337,17 @@ def log_red(p):
             print("MARKER", X, Y)
 
 
+def reset_localization():
+    """Forget the arena, the frame and the coverage map together: a retry must
+    never mix a new arena with an old frame (Codex review #1)."""
+    ctx.arena = None
+    ctx.boundary = None
+    ctx.frame = None
+    ctx.cover = None
+    ctx.arena_logged = None
+    ctx.localized = False
+
+
 def make_frame():
     """Start-corner frame: origin = corner of W1 and W2, axes along the walls
     pointing into the arena, right-handed. Flush buffered lines."""
@@ -3887,7 +3899,7 @@ async def run_grid(mode):
             ctx.touch_irq = irq
             if ctx.captured:
                 raise TouchInterrupt()
-            while ctx.frame is None:
+            while not ctx.localized:
                 r = await seek_edge(False)
                 if r == "capture":
                     raise TouchInterrupt()
@@ -3897,14 +3909,16 @@ async def run_grid(mode):
                     continue
                 r = await grid_localize()
                 if r == "capture":
+                    reset_localization()
                     raise TouchInterrupt()
                 if r != "ok":
                     ev("localize:", r)
-                    if ctx.frame is None:
-                        ctx.arena = None
-                        ctx.boundary = None
+                    reset_localization()
+                    break
+                ctx.localized = True
             ctx.touch_irq = False
-            break
+            if ctx.localized:
+                break
         except TouchInterrupt:
             ctx.touch_irq = False
             drive.brake()
@@ -3913,11 +3927,12 @@ async def run_grid(mode):
             # Before the start corner is known there is no frame to deliver
             # in: leave the tyre (remembered in odometry) and localize first.
             ctx.carrying = False
+            if not ctx.localized:
+                reset_localization()
             await park_early_capture()
-            if ctx.arena is not None and ctx.frame is None:
-                ctx.arena = None
-                ctx.boundary = None
-    if ctx.arena is None or ctx.frame is None:
+        if ctx.localized:
+            break
+    if not ctx.localized or ctx.arena is None or ctx.frame is None:
         return "FAIL localize"
     if mode == "full" and ctx.tyre_pt is not None:
         # Met the tyre before the sweep (seek / localization): deliver it now.
@@ -4079,7 +4094,9 @@ async def main():
         result = await run_mode(config.MISSION_MODE)
     except Abort as e:
         result = "ABORT " + repr(e.args)
-    drive.brake()
+    finally:
+        # Any exception (also unexpected ones): the motors stop first.
+        drive.brake()
     if ctx.grid_log:
         log_coverage()
     print("EXIT", ctx.now(), result)

@@ -191,3 +191,17 @@ class MicroPythonHygieneTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class LocalizationRetryTests(unittest.TestCase):
+    """Codex #1: a localization that fails after the start-corner frame exists
+    must not leave a stale frame with a partial arena (it crashed in LANE logging)."""
+
+    def test_failing_traverses_never_crash(self):
+        # A 600 mm diagonal limit makes the later wall traverses fail after the
+        # first two walls (and the frame) already exist.
+        for seed in range(6):
+            r = R.run_one((seed, "centre", {"ARENA_DIAG_MM": 600, "GRID_LOC_WALLS": 4}, None))
+            # Localization cannot succeed here: the grid must not run on a partial map.
+            self.assertTrue(r["result"].startswith("FAIL localize"), (seed, r["result"]))
+            self.assertFalse(r["robot_out"], seed)
