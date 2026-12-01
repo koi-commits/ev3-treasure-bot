@@ -129,7 +129,7 @@ class GridMissionSimTests(unittest.TestCase):
         import tempfile
         cls.tmp = tempfile.mkdtemp()
         cls.runs = {}
-        for pl, seed in (("centre", 8), ("near_edge", 8), ("corner", 8)):
+        for pl, seed in (("centre", 1), ("near_edge", 8), ("corner", 8)):
             r = R.run_one((seed, pl, {}, cls.tmp))
             with open(os.path.join(cls.tmp, "%s_%02d.log" % (pl, seed))) as f:
                 cls.runs[(pl, seed)] = (r, f.read())
@@ -166,8 +166,8 @@ class GridMissionSimTests(unittest.TestCase):
             arena = [l.split() for l in log.splitlines() if l.startswith("ARENA ")][-1]
             x0, y0, x1, y1 = (int(v) for v in arena[1:])
             self.assertEqual((x0, y0), (0, 0))
-            self.assertTrue(sorted((x1, y1)) == sorted((x1, y1)) and
-                            abs(max(x1, y1) - 1236) < 60 and abs(min(x1, y1) - 723) < 60, arena)
+            self.assertLess(abs(max(x1, y1) - R.AW), 60, arena)
+            self.assertLess(abs(min(x1, y1) - R.AH), 60, arena)
             poses = [l.split() for l in log.splitlines() if l.startswith("POSE ")]
             inside = sum(1 for p in poses if -60 <= int(p[2]) <= x1 + 60 and -60 <= int(p[3]) <= y1 + 60)
             self.assertGreater(inside, 0.97 * len(poses))

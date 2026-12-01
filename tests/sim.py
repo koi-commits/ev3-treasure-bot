@@ -93,10 +93,10 @@ class Until:
 # -------------------------------------------------------------------
 # 表面
 # -------------------------------------------------------------------
-FLOOR = {"refl": 0.7, "rgb": (5, 5, 5)}
-WHITE = {"refl": 12.0, "rgb": (24, 23, 22)}
-RED_MARK = {"refl": 8.0, "rgb": (20, 7, 6)}       # 故意让反射率 > 边界阈值 6.35
-BLUE_MARK = {"refl": 4.0, "rgb": (5, 8, 16)}
+FLOOR = {"refl": 3.3, "rgb": (5, 5, 5)}
+WHITE = {"refl": 33.2, "rgb": (24, 23, 22)}
+RED_MARK = {"refl": 22.6, "rgb": (20, 7, 6)}       # Synthetic, above the floor/line midpoint.
+BLUE_MARK = {"refl": 12.0, "rgb": (5, 8, 16)}
 
 
 class SimTimeout(Exception):
@@ -134,6 +134,7 @@ GEOM = dict(
 # these live here and the reports apply them as config overrides + a sim geometry override.
 # Seated tyre centre 120 mm ahead of the axle (touch pressed), plow front 150 mm: the seated
 # tyre protrudes ~3.5 mm past the plow tips.
+LAB_ARENA = (1100, 730)
 LAB_GEOMETRY = dict(OBJ_LEAD_MM=120.0, PLOW_FRONT_MM=150.0)
 
 

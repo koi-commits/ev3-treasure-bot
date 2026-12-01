@@ -34,9 +34,9 @@ BOUNDS = {0.90: (0, 1), 0.95: (0, 4), 1.05: (0, 2), 1.10: (0, 2)}   # (robot out
 class DriftRegressionTests(unittest.TestCase):
     def test_fixed_scale_errors(self):
         for scale, (max_robot, max_tyre) in sorted(BOUNDS.items()):
-            # Pinned to the config plow its bounds were measured with; the lab plow
-            # (OBJ_LEAD 120 / PLOW_FRONT 150) has its own open cases (docs, Group A).
-            runs = [R.run_one((seed, pl, {}, None, 0.01, scale, "config"))
+            # Preserve the exact fixtures that established this smoke ratchet.
+            # The measured arena and plow are exercised by the 150-run report.
+            runs = [R.run_one((seed, pl, {}, None, 0.01, scale, "config"), arena=(1236, 723))
                     for pl in R.PLACEMENTS for seed in range(4)]
             for r in runs:
                 self.assertNotEqual(r["result"], "(no result)", (scale, r["placement"], r["seed"]))

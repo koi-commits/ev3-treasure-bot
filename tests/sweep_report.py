@@ -38,8 +38,9 @@ for _p in (os.path.join(HERE, "mock"), HERE, os.path.join(HERE, "..", "src")):
 
 import config as _cfg  # noqa: E402
 
-AW = int(_cfg.ARENA_INTERIOR_W_MM)
-AH = int(_cfg.ARENA_INTERIOR_H_MM)
+from sim import LAB_ARENA  # noqa: E402
+
+AW, AH = LAB_ARENA
 TIRE_R = float(_cfg.TIRE_RADIUS_MM)      # 33.5 mm: flat LEGO tyre 67 mm
 MARKER_SIDE = float(_cfg.MARKER_SIDE_MM)   # paper side; set the measured size in src/config.py
 PLACEMENTS = ("centre", "near_edge", "corner")
@@ -51,36 +52,37 @@ CARRY_WALK = 0.5                         # heading random walk while pushing the
 TURN_SLIP = 0.01                         # random slip per in-place turn (sd, fraction of the turn)
 
 
-def _tyre(rng, placement):
+def _tyre(rng, placement, width, height):
     if placement == "centre":
-        return rng.uniform(150, AW - 150), rng.uniform(150, AH - 150)
+        return rng.uniform(150, width - 150), rng.uniform(150, height - 150)
     if placement == "near_edge":
         d = rng.uniform(40, 100)
         side = rng.randint(0, 3)
         if side == 0:
-            return rng.uniform(150, AW - 150), d
+            return rng.uniform(150, width - 150), d
         if side == 1:
-            return rng.uniform(150, AW - 150), AH - d
+            return rng.uniform(150, width - 150), height - d
         if side == 2:
-            return d, rng.uniform(150, AH - 150)
-        return AW - d, rng.uniform(150, AH - 150)
+            return d, rng.uniform(150, height - 150)
+        return width - d, rng.uniform(150, height - 150)
     dx, dy = rng.uniform(40, 100), rng.uniform(40, 100)
-    return (dx if rng.random() < 0.5 else AW - dx), (dy if rng.random() < 0.5 else AH - dy)
+    return (dx if rng.random() < 0.5 else width - dx), (dy if rng.random() < 0.5 else height - dy)
 
 
-def scenario(seed, placement):
+def scenario(seed, placement, arena=LAB_ARENA):
     """Deterministic scenario for (seed, placement): start, tyre, marker, odometry error."""
     from sim import rect_arena_marker
+    width, height = arena
     rng = random.Random(BASE + 1000 * PLACEMENTS.index(placement) + seed)
     while True:
-        start = (rng.uniform(150, AW - 150), rng.uniform(150, AH - 150),
+        start = (rng.uniform(150, width - 150), rng.uniform(150, height - 150),
                  rng.uniform(0, 2 * math.pi))
         where = rng.choice(["right", "top", "left", "bottom"])
-        length = AH if where in ("right", "left") else AW
+        length = height if where in ("right", "left") else width
         along = rng.uniform(MARKER_SIDE / 2.0, length - MARKER_SIDE / 2.0)
         offset = rng.uniform(-MARKER_SIDE / 4.0, MARKER_SIDE / 4.0)
-        mk = rect_arena_marker(AW, AH, where, side_mm=MARKER_SIDE, offset=offset, along=along)
-        tx, ty = _tyre(rng, placement)
+        mk = rect_arena_marker(width, height, where, side_mm=MARKER_SIDE, offset=offset, along=along)
+        tx, ty = _tyre(rng, placement, width, height)
         mx, my = (mk[0] + mk[2]) / 2.0, (mk[1] + mk[3]) / 2.0
         # Physically distinct: the tyre is not on the paper and not under the robot.
         if math.hypot(tx - mx, ty - my) < MARKER_SIDE / 2.0 + TIRE_R + 60:
@@ -95,7 +97,8 @@ def scenario(seed, placement):
     return start, tyre, mk, odo
 
 
-def run_one(args):
+def run_one(args, arena=LAB_ARENA):
+    width, height = arena
     seed, placement, overrides, log_dir = args[:4]
     geom_mode = args[6] if len(args) > 6 else GEOM_MODE
     slip = args[4] if len(args) > 4 else TURN_SLIP          # per call: no module state
@@ -104,18 +107,18 @@ def run_one(args):
     from diagnostics_v3 import Diagnostics
     from harness import press_right, run_script
     from sim import Sim
-    start, tyre, mk, odo = scenario(seed, placement)
+    start, tyre, mk, odo = scenario(seed, placement, arena)
     odo["turn_slip_sd"] = slip
     if odo_scale is not None:
         odo["odo_dist_scale"] = odo["odo_turn_scale"] = odo_scale
-    inside = E.marker_inside_rect(mk, AW, AH)
+    inside = E.marker_inside_rect(mk, width, height)
     geom = None
     lab = {}
     if geom_mode == "lab":
         from sim import LAB_GEOMETRY, lab_geom
         geom = lab_geom()
         lab = dict(LAB_GEOMETRY)
-    s = Sim(W=AW, H=AH, start=start, seed=seed, buttons=press_right(), markers=[mk],
+    s = Sim(W=width, H=height, start=start, seed=seed, buttons=press_right(), markers=[mk],
             objects=[tyre], max_ms=910000, geom=geom, **odo)
     diag = Diagnostics(s)
     track = []
@@ -127,7 +130,7 @@ def run_one(args):
             track.append((round(sim.x), round(sim.y), round(o["x"]), round(o["y"])))
     s.step_hook = hook
     c = E.rgb_cfg(MISSION_MODE="full", MISSION_MAX_MS=900000)
-    c.update(E.SIM_GEOM)
+    c.update(E.SIM_GEOM, ARENA_INTERIOR_W_MM=width, ARENA_INTERIOR_H_MM=height)
     c.update(lab)
     c.update(overrides)
     out, s = run_script("mission", s, seed=seed, allow_timeout=True, **c)
@@ -160,7 +163,7 @@ def run_one(args):
         with open(name, "w") as f:
             f.write(out)
             # Ground-truth sidecar for tools/plot_run.py (never read by the robot).
-            f.write("@TRUTH arena %d %d\n" % (AW, AH))
+            f.write("@TRUTH arena %d %d\n" % (width, height))
             f.write("@TRUTH marker %.1f %.1f %.1f %.1f\n" % tuple(mk[:4]))
             f.write("@TRUTH start %.1f %.1f %.4f\n" % start)
             f.write("@TRUTH tyre0 %.1f %.1f\n" % (tyre["x"], tyre["y"]))

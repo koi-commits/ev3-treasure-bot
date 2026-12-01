@@ -45,7 +45,9 @@ def run_script(name, sim, seed=0, quiet=True, allow_timeout=False, **overrides):
     返回 (stdout 文本, sim)。"""
     import sim as simmod
     simmod.SIM_HOLDER.sim = sim
-    fresh_config(**overrides)
+    calibration = dict(BLACK_REFLECTION=simmod.FLOOR["refl"], WHITE_REFLECTION=simmod.WHITE["refl"])
+    calibration.update(overrides)
+    fresh_config(**calibration)
     random.seed(seed)
     buf = io.StringIO()
     with contextlib.redirect_stdout(buf):
