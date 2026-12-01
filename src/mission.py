@@ -2744,6 +2744,7 @@ async def grid_turn_to(target):
         # (an in-place turn does not move the wheels).
         allow = config.GRID_ROT_OVERHANG_KNOWN_MM
     retreat = 0.0
+    tried_forward = False
     retreat_budget = config.GRID_TURN_RETREAT_MM if ctx.localized else 240.0
     for attempt in range(6):
         h = ctx.odom.heading
@@ -2757,6 +2758,18 @@ async def grid_turn_to(target):
                 await rotate(cand)
                 flush_log()
                 return "ok"
+        if (config.GRID_FORWARD_TURN_CLEARANCE and ctx.localized and not tried_forward
+                and not ctx.captured):
+            tried_forward = True
+            o = ctx.odom
+            x, y = ahead(o.x, o.y, h, 65.0)
+            if (wall_margin(x, y) > wall_margin(o.x, o.y) + 15.0
+                    and geofence_grid() >= 65.0 and footprint_ok(65.0)):
+                moved = await grid_straight(65.0, config.GRID_LOC_SPEED)
+                if ctx.captured:
+                    return "blocked"
+                if moved >= 20.0:
+                    continue
         # No sensor faces rearward. Bound the combined retreat for a turn
         # instead of budgeting each retry from the same odometry-only map.
         back = min(40.0, retreat_budget - retreat, grid_reverse_room())
@@ -3498,6 +3511,24 @@ def scan_square_ok():
     return P is None or hypot(P[0] - ctx.odom.x, P[1] - ctx.odom.y) > 350.0
 
 
+async def grid_inboard_lane_entry(F, G, gs, off, end_side):
+    """Retry the lane once from a waypoint inside both measured sidelines."""
+    if ctx.captured:
+        return "capture"
+    a = ctx.arena
+    margin = config.GRID_EDGE_ENTRY_MM
+    lo, hi = a.limits(F)
+    lateral = clamp(off, margin, a.size(G) - margin)
+    along = clamp(a.coord(F, ctx.odom.x, ctx.odom.y), lo + margin, hi - margin)
+    waypoint = point_at(G, gs, along, lateral)
+    r = await grid_goto(waypoint, avoid=ctx.tyre_pt)
+    if r == "capture":
+        return r
+    if r != "ok":
+        return "blocked"
+    return await grid_turn_to(a.heading(F, end_side))
+
+
 async def grid_lanes(F, G, gs, end_side):
     """Boustrophedon: lanes travel along family F, offsets from wall (G, gs)."""
     a = ctx.arena
@@ -3515,6 +3546,8 @@ async def grid_lanes(F, G, gs, end_side):
             return "done"
         try:
             r = await grid_goto_lane(F, G, gs, off, end_side)
+            if r == "blocked" and config.GRID_INBOARD_LANE_ENTRY:
+                r = await grid_inboard_lane_entry(F, G, gs, off, end_side)
             if r == "ok":
                 blocked = 0
                 ctx.lane_n += 1        # controller state (squaring cadence)

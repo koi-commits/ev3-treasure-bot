@@ -56,3 +56,58 @@ Robot exits by scenario
 - 1.05 · zero
 - 1.10 · zero
 
+## Where Group A lost deliveries
+
+These are matched trials from before and after Group A with the previous simulator calibration. The 24 → 17 and 24 → 13 changes reflect 20 lost deliveries in each cohort, offset by 13 new standard deliveries and 9 new held-out deliveries.
+
+| Exclusive outcome | Standard before | Standard after | Held-out before | Held-out after |
+|---|---:|---:|---:|---:|
+| delivered (strict) | 24 | 17 | 24 | 13 |
+| delivered (within MARKER_SIDE_MM) | 1 | 1 | 4 | 3 |
+| delivery unconfirmed | 0 | 0 | 0 | 1 |
+| false delivered | 7 | 4 | 10 | 5 |
+| tyre pushed out | 35 | 16 | 29 | 22 |
+| robot left arena | 0 | 0 | 1 | 0 |
+| tyre lost and never recaptured | 32 | 23 | 23 | 25 |
+| marker never found | 26 | 30 | 28 | 32 |
+| timeout | 0 | 0 | 0 | 0 |
+| crash/exception | 0 | 0 | 0 | 0 |
+| other | 25 | 59 | 31 | 49 |
+| **Total** | 150 | 150 | 150 | 150 |
+
+Twenty-three of the 40 former deliveries ended in the lane-change phase. I replayed all 40 with one Group A safeguard group changed at a time in temporary simulator copies, counting only strict deliveries with no robot exit. These are targeted attribution replays. The deployed safeguards were kept.
+
+| Safeguard changed for replay | Standard recovered | Held-out recovered | Total |
+|---|---:|---:|---:|
+| Swept wheel checks on turns and swept-footprint checks on repositioning straights | 5 | 3 | 8 |
+| Verified lateral clearance before wall-measurement traverse | 3 | 3 | 6 |
+| Emergency line check before squaring and map-disagreement stop | 2 | 0 | 2 |
+
+The swept-footprint rule on turns and repositioning straights recovered the most former deliveries in these replays. The result ranks the three tested rule groups on this subset. Estimating net gains requires the full matched cohorts because changed trajectories can also lose deliveries.
+
+## Step 2 · Guarded route trials
+
+The forward-clearance trial uses a checked forward step if it improves estimated wall clearance. The inset-entry trial retries a blocked lane change via an interior waypoint using the existing turn and straight checks. Each trial enables one flag and leaves the other flag off.
+
+| Setting | Standard deliveries | Held-out deliveries | Standard robot exits | Held-out robot exits | Standard tyre exits | Held-out tyre exits |
+|---|---:|---:|---:|---:|---:|---:|
+| Calibrated default | 1 | 0 | 0 | 0 | 12 | 13 |
+| `GRID_FORWARD_TURN_CLEARANCE=True` | 1 | 0 | 0 | 0 | 12 | 13 |
+| `GRID_INBOARD_LANE_ENTRY=True` | 2 | 0 | 0 | 0 | 12 | 13 |
+
+Both flags remain off. The inset waypoint gained one standard-set delivery and held-out deliveries stayed at zero. The production route and its fixed-scale results remain as shown in Step 1. Each enabled variant was screened on 300 realistic-noise runs before this decision.
+
+| Exclusive outcome | Forward standard | Forward held-out | Inset standard | Inset held-out |
+|---|---:|---:|---:|---:|
+| delivered (strict) | 1 | 0 | 2 | 0 |
+| delivered (within MARKER_SIDE_MM) | 3 | 0 | 3 | 0 |
+| delivery unconfirmed | 1 | 0 | 1 | 0 |
+| false delivered | 3 | 4 | 2 | 4 |
+| tyre pushed out | 12 | 13 | 12 | 13 |
+| robot left arena | 0 | 0 | 0 | 0 |
+| tyre lost and never recaptured | 10 | 12 | 10 | 12 |
+| marker never found | 28 | 28 | 28 | 28 |
+| timeout | 0 | 0 | 0 | 0 |
+| crash/exception | 0 | 0 | 0 | 0 |
+| other | 92 | 93 | 92 | 93 |
+| **Total** | 150 | 150 | 150 | 150 |
