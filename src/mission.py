@@ -183,6 +183,9 @@ class Ctx:
         self.parked = None           # CAPTURE_STOP_SEARCH False: tyre left here until the marker is known
         self.resumes = 0
         self.tyre_pt = None          # latest tyre estimate (odometry frame)
+        self.marker_first = False   # full grid mode with GRID_MARKER_FIRST enabled
+        self.touch_point = None      # tyre estimate at the debounced touch
+        self.finding_marker = False # sweep fallback until there is a usable red estimate
         self.scan_marker = False     # grid_marker_scan: stop a lane once the paper is passed
         self.hug_d0 = 0
         self.side_d0 = 0
@@ -402,7 +405,9 @@ async def tick():
     if b:
         ctx.white_n += 1
         # The sensor that sees the boundary (left first when both do) gives the hit point.
-        hit = s if is_boundary_left(s) else s.right
+        left_boundary = (grid_boundary_sample(0, s) if ctx.marker_first and ctx.localized
+                         else is_boundary_left(s))
+        hit = s if left_boundary else s.right
         which = 0 if hit is s else 1
         ctx.boundary_kind = "red" if hit.label == FINISH else "white"
         ctx.last_white = (o.x, o.y)
@@ -439,13 +444,20 @@ async def tick():
         ctx.stall_ms = 0
 
     # ---- 触碰（v3 捕获）：所有阶段都看，去抖后锁存 ----
+    touch_interrupt = False
     if await read_touch():
         ctx.pressed_n += 1
         ctx.last_press = ctx.now()
         if not ctx.carrying and ctx.pressed_n >= config.TOUCH_DEBOUNCE_N and not ctx.captured:
             ctx.captured = True
+            if ctx.marker_first:
+                ctx.touch_point = seat_point()
+                touch_interrupt = ctx.touch_irq
+                if touch_interrupt:
+                    drive.brake()
             ev("touch captured")
-            touch_irq()
+            if not touch_interrupt:
+                touch_irq()
     else:
         ctx.pressed_n = 0
 
@@ -460,6 +472,9 @@ async def tick():
                     ctx.marker_pts.append(p)
                     if ctx.grid:
                         log_red(p)
+
+    if touch_interrupt:
+        touch_irq()
 
     # ---- 轨迹（给 edge_probe 的定轴用；滚动保留最近 240 个 tick）----
     if len(ctx.path) < 240:
@@ -511,6 +526,8 @@ def is_boundary_left(s):
 
 def is_boundary(s):
     """White tape or the red paper on top of it, on EITHER sensor: the arena edge."""
+    if getattr(ctx, "marker_first", False) and ctx.localized:
+        return any(grid_boundary_sample(which, spot) for which, spot in sensor_samples(s))
     r = getattr(s, "right", None)
     return is_boundary_left(s) or (r is not None and is_boundary_left(r))
 
@@ -523,6 +540,18 @@ def sensor_samples(s):
     """[(which, sample)] for the sensors present this tick: 0 = left, 1 = right."""
     r = getattr(s, "right", None)
     return [(0, s)] if r is None else [(0, s), (1, r)]
+
+
+def grid_boundary_sample(which, sample):
+    if sample.white:
+        return True
+    if sample.label != FINISH:
+        return False
+    o = ctx.odom
+    p = ahead(o.x, o.y, o.heading, SPOTS[which][0], SPOTS[which][1])
+    # A wall paper can extend 3/4 of its side into the arena. Allow for
+    # odometry error before treating a red spot as clear floor.
+    return wall_margin(p[0], p[1]) <= 0.75 * config.MARKER_SIDE_MM + 25.0
 
 
 def marker_seen():
@@ -554,6 +583,10 @@ async def _settle(timeout_ms):
                 ctx.last_press = ctx.now()
                 if ctx.pressed_n >= config.TOUCH_DEBOUNCE_N and not ctx.captured:
                     ctx.captured = True
+                    if ctx.marker_first:
+                        ctx.touch_point = seat_point()
+                        if ctx.touch_irq:
+                            drive.brake()
                     ev("touch captured (manoeuvre)")
                     touch_irq()
             else:
@@ -709,6 +742,8 @@ async def park_early_capture():
     drive.brake()
     heading = ctx.odom.heading
     point = ahead(ctx.odom.x, ctx.odom.y, heading, config.OBJ_LEAD_MM)
+    if getattr(ctx, "marker_first", False) and ctx.touch_point is not None:
+        point = ctx.touch_point
     if getattr(ctx, "grid", False):
         ctx.tyre_pt = point             # odometry frame: still valid after localization
         log_xy("CAPTURE", point[0], point[1])
@@ -2958,7 +2993,7 @@ async def grid_localize():
                 break
             # The tyre is on this traverse: leave it (remember where) and
             # pass beside it.
-            p = seat_point()
+            p = ctx.touch_point if ctx.marker_first and ctx.touch_point is not None else seat_point()
             ctx.tyre_pt = p
             log_xy("CAPTURE", p[0], p[1])
             ev("localize: tyre met at", p, "-> parked")
@@ -3219,13 +3254,15 @@ async def grid_run_lane(F, G, gs, off, end_side):
         if ctx.captured and not ctx.carrying:
             drive.brake()
             return "capture"
-        if ctx.scan_marker:
+        if ctx.scan_marker or ctx.finding_marker:
             if len(ctx.marker_pts) > n_red:
                 n_red = len(ctx.marker_pts)
                 red_at = drive.distance()
             if red_at is not None and abs(drive.distance() - red_at) > 80.0 and marker_center() is not None:
-                drive.brake()
-                return "marker"
+                ctx.finding_marker = False
+                if ctx.scan_marker or ctx.parked is not None:
+                    drive.brake()
+                    return "marker"
         if ctx.stall_ms >= config.STALL_MS:
             drive.brake()
             await grid_straight(-60.0)
@@ -3312,25 +3349,27 @@ async def grid_lanes(F, G, gs, end_side):
             off = D - o0
         if last is not None and off <= last + 5.0:
             return "done"
-        r = await grid_goto_lane(F, G, gs, off, end_side)
+        try:
+            r = await grid_goto_lane(F, G, gs, off, end_side)
+            if r == "ok":
+                blocked = 0
+                ctx.lane_n += 1        # controller state (squaring cadence)
+                log_lane(F, G, gs, off, end_side)
+                r = await grid_run_lane(F, G, gs, off, end_side)
+                ev("lane {} F{} off {:.0f} -> {}".format(k, F, off, r))
+        except TouchInterrupt:
+            if not ctx.finding_marker:
+                raise
+            r = "capture"
         if r == "capture":
-            return r
+            if not ctx.finding_marker or marker_center() is not None:
+                return r
+            await grid_defer_capture()
         if r == "blocked":
             blocked += 1
             ev("lane {} blocked (no clear turn) -> next lane".format(k))
             if blocked >= 2:
                 return "blocked"
-            last = off
-            k += 1
-            end_side = 1 - end_side
-            continue
-        blocked = 0
-        ctx.lane_n += 1                 # controller state (squaring cadence), not logging
-        log_lane(F, G, gs, off, end_side)
-        r = await grid_run_lane(F, G, gs, off, end_side)
-        ev("lane {} F{} off {:.0f} -> {}".format(k, F, off, r))
-        if r == "capture":
-            return r
         if ctx.parked is not None and marker_center() is not None:
             return "parked"
         if ctx.replan:
@@ -3469,6 +3508,11 @@ def paper_extent(k, side):
     return min(al), max(al)
 
 
+def interior_marker(c):
+    return (ctx.marker_first and c is not None
+            and wall_margin(c[0], c[1]) > config.MARKER_SIDE_MM)
+
+
 def grid_target():
     c = marker_center()
     if c is None or ctx.arena is None:
@@ -3489,6 +3533,8 @@ def grid_target():
         return ((w * e[0] + a_c * va[0] + t * inward[0], w * e[1] + a_c * va[1] + t * inward[1]),
                 inward)
     d, k, side = a.nearest_wall(c[0], c[1])
+    if interior_marker(c):
+        return c, vec(a.heading(k, 1 - side))
     w = a.limits(k)[side]
     if w is None:
         return None
@@ -3887,7 +3933,7 @@ async def grid_aligned_deliver():
     (to the standoff's along coordinate), and if the paper still is not
     reachable that way it is carried out with arcs. Returns 'delivered' /
     'lost' / 'miss' / 'fail' / 'infeasible'."""
-    if ctx.paper is None:
+    if ctx.paper is None and not interior_marker(marker_center()):
         await grid_measure_paper()
     t = grid_target()
     if t is None:
@@ -3898,7 +3944,8 @@ async def grid_aligned_deliver():
     P = tyre_estimate()
     vx, vy = P[0] - pt[0], P[1] - pt[1]
     dist = hypot(vx, vy)
-    if dist > 120.0 and (vx * inward[0] + vy * inward[1]) > 0.8 * dist and stage_ok(P, pt):
+    inside = interior_marker(pt)
+    if (inside or (dist > 120.0 and (vx * inward[0] + vy * inward[1]) > 0.8 * dist)) and stage_ok(P, pt):
         legs = [pt]
     elif stage_ok(P, W):
         legs = [W, pt]
@@ -3954,6 +4001,9 @@ def final_push_check(pt, inward):
         ev("final push: touch held only {}/{}".format(ctx.push_pressed, ctx.push_ticks))
         return "unconfirmed"
     if ctx.paper is None:
+        if interior_marker(pt):
+            q = seat_point()
+            return "ok" if hypot(q[0] - pt[0], q[1] - pt[1]) <= 25.0 else "unconfirmed"
         return "ok"
     a = ctx.arena
     k, side, a_c, D = ctx.paper
@@ -4027,7 +4077,7 @@ async def grid_carry_out(P, W):
     return "lost" if r == "lost" else "fail"
 
 
-async def grid_marker_scan():
+async def grid_marker_scan(legs=9):
     """Find the marker with an empty plow (tyre parked): lanes along the walls
     at GRID_EDGE_OFFSET_MM (the wall-side spot ~23 mm inside the line); the
     lane ends square on the corners. Stops once the paper has been passed."""
@@ -4038,22 +4088,30 @@ async def grid_marker_scan():
     end_side = 1 if a.offset(F, 0, o.x, o.y) < a.offset(F, 1, o.x, o.y) else 0
     ctx.scan_marker = True
     try:
-        for leg in range(9):
+        for leg in range(legs):
             if leg == 4:
                 # Second lap the other way round: each leg starts with a slanted
                 # entry, so the start corners of lap 1 are scanned from the
                 # other end now.
                 end_side = 1 - end_side
             off = config.GRID_SCAN_OFFSET_MM
-            r = await grid_goto_lane(F, k, side, off, end_side)
-            if r == "ok":
-                ctx.lane_n += 1
-                log_lane(F, k, side, off, end_side)
-                r = await grid_run_lane(F, k, side, off, end_side)
+            try:
+                r = await grid_goto_lane(F, k, side, off, end_side)
+                if r == "ok":
+                    ctx.lane_n += 1
+                    log_lane(F, k, side, off, end_side)
+                    r = await grid_run_lane(F, k, side, off, end_side)
+            except TouchInterrupt:
+                r = "capture"
             ev("marker scan leg", leg, r, marker_center())
             if r == "capture":
-                ctx.tyre_pt = seat_point()      # the parked tyre was here
-                await grid_release()
+                if ctx.finding_marker:
+                    if marker_center() is not None:
+                        return "capture"
+                    await grid_defer_capture()
+                else:
+                    ctx.tyre_pt = seat_point()
+                    await grid_release()
             if marker_center() is not None and r == "marker":
                 return "marker"
             nk, nside = F, end_side
@@ -4062,6 +4120,18 @@ async def grid_marker_scan():
     finally:
         ctx.scan_marker = False
     return "marker" if marker_center() is not None else "none"
+
+
+async def grid_defer_capture():
+    """Record the touch without a seating push, then resume the marker search."""
+    armed = ctx.touch_irq
+    ctx.touch_irq = False
+    drive.brake()
+    p = ctx.touch_point if ctx.touch_point is not None else seat_point()
+    ctx.tyre_pt = ctx.parked = p
+    log_xy("CAPTURE", p[0], p[1])
+    await grid_release()
+    ctx.touch_irq = armed
 
 
 async def grid_spiral_recover():
@@ -4170,6 +4240,7 @@ async def run_grid(mode):
     if mode == "full" and not ctx.sense.marker_enabled:
         return "FAIL full needs markers (SENSE_MODE rgb + SIGNATURES)"
     irq = config.GRID_TOUCH_INTERRUPT
+    ctx.marker_first = config.GRID_MARKER_FIRST and mode == "full"
     ctx.phase = "seek"
     ctx.touch_irq = irq
     try:
@@ -4218,8 +4289,24 @@ async def run_grid(mode):
             break
     if not ctx.localized or ctx.arena is None or ctx.frame is None:
         return "FAIL localize"
-    if mode == "full" and ctx.tyre_pt is not None:
-        # Met the tyre before the sweep (seek / localization): deliver it now.
+    delivered_from_scan = False
+    if ctx.marker_first and marker_center() is None:
+        ctx.finding_marker = True
+        ctx.parked = ctx.tyre_pt
+        ctx.touch_irq = irq
+        r = await grid_marker_scan(legs=4)
+        ctx.touch_irq = False
+        if r == "capture":
+            ctx.parked = None
+            delivered_from_scan = True
+            res = await grid_capture_flow(mode)
+            if res != "resume":
+                return res
+        ctx.finding_marker = marker_center() is None
+    if (mode == "full" and ctx.tyre_pt is not None
+            and not ctx.finding_marker and not delivered_from_scan):
+        # Met the tyre before the sweep (seek / localization / marker scan).
+        ctx.parked = None
         res = await grid_capture_flow(mode, True)
         if res != "resume":
             return res
@@ -4236,6 +4323,8 @@ async def run_grid(mode):
         if r == "replan":
             continue
         if r == "capture":
+            ctx.parked = None
+            ctx.finding_marker = False
             if mode == "sweep":
                 p = seat_point()
                 log_xy("CAPTURE", p[0], p[1])
@@ -4246,6 +4335,14 @@ async def run_grid(mode):
             ctx.resumes += 1
             if ctx.resumes > 4:
                 passes += 1
+            continue
+        if r == "parked" and ctx.marker_first:
+            ctx.parked = None
+            ctx.finding_marker = False
+            res = await grid_capture_flow(mode, True)
+            if res != "resume":
+                return res
+            ctx.resumes += 1
             continue
         if r == "parked":
             P = ctx.parked
@@ -4259,6 +4356,8 @@ async def run_grid(mode):
         passes += 1
         ctx.resumes += 1
         ev("grid pass", passes, "done without capture")
+    if ctx.finding_marker:
+        return "END marker not found"
     return "END object not found"
 
 

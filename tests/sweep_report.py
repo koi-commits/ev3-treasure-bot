@@ -69,19 +69,25 @@ def _tyre(rng, placement, width, height):
     return (dx if rng.random() < 0.5 else width - dx), (dy if rng.random() < 0.5 else height - dy)
 
 
-def scenario(seed, placement, arena=LAB_ARENA):
+def scenario(seed, placement, arena=LAB_ARENA, paper="wall"):
     """Deterministic scenario for (seed, placement): start, tyre, marker, odometry error."""
-    from sim import rect_arena_marker
+    from sim import RED_MARK, rect_arena_marker
     width, height = arena
     rng = random.Random(BASE + 1000 * PLACEMENTS.index(placement) + seed)
     while True:
         start = (rng.uniform(150, width - 150), rng.uniform(150, height - 150),
                  rng.uniform(0, 2 * math.pi))
-        where = rng.choice(["right", "top", "left", "bottom"])
-        length = height if where in ("right", "left") else width
-        along = rng.uniform(MARKER_SIDE / 2.0, length - MARKER_SIDE / 2.0)
-        offset = rng.uniform(-MARKER_SIDE / 4.0, MARKER_SIDE / 4.0)
-        mk = rect_arena_marker(width, height, where, side_mm=MARKER_SIDE, offset=offset, along=along)
+        if paper == "interior":
+            half = MARKER_SIDE / 2.0
+            x = rng.uniform(half, width - half)
+            y = rng.uniform(half, height - half)
+            mk = (x - half, y - half, x + half, y + half, RED_MARK)
+        else:
+            where = rng.choice(["right", "top", "left", "bottom"])
+            length = height if where in ("right", "left") else width
+            along = rng.uniform(MARKER_SIDE / 2.0, length - MARKER_SIDE / 2.0)
+            offset = rng.uniform(-MARKER_SIDE / 4.0, MARKER_SIDE / 4.0)
+            mk = rect_arena_marker(width, height, where, side_mm=MARKER_SIDE, offset=offset, along=along)
         tx, ty = _tyre(rng, placement, width, height)
         mx, my = (mk[0] + mk[2]) / 2.0, (mk[1] + mk[3]) / 2.0
         # Physically distinct: the tyre is not on the paper and not under the robot.
@@ -103,11 +109,12 @@ def run_one(args, arena=LAB_ARENA):
     geom_mode = args[6] if len(args) > 6 else GEOM_MODE
     slip = args[4] if len(args) > 4 else TURN_SLIP          # per call: no module state
     odo_scale = args[5] if len(args) > 5 else ODO_SCALE
+    paper = args[7] if len(args) > 7 else "wall"
     import evaluate as E
     from diagnostics_v3 import Diagnostics
     from harness import press_right, run_script
     from sim import Sim
-    start, tyre, mk, odo = scenario(seed, placement, arena)
+    start, tyre, mk, odo = scenario(seed, placement, arena, paper)
     odo["turn_slip_sd"] = slip
     if odo_scale is not None:
         odo["odo_dist_scale"] = odo["odo_turn_scale"] = odo_scale
@@ -296,6 +303,8 @@ def main():
                     help="first seed; 50 = the held-out set (seeds 50-99), never used for tuning")
     ap.add_argument("--geom", choices=("lab", "config"), default=GEOM_MODE,
                     help="plow geometry: measured lab values (default) or src/config.py")
+    ap.add_argument("--paper", choices=("wall", "interior"), default="wall",
+                    help="sample paper on the wall or fully inside the arena")
     ap.add_argument("--slip", type=float, default=TURN_SLIP,
                     help="sd of the random slip per in-place turn (fraction), default 0.01")
     ap.add_argument("overrides", nargs="*")
@@ -307,7 +316,7 @@ def main():
     if a.logs:
         os.makedirs(a.logs, exist_ok=True)
     places = a.placements.split(",")
-    jobs = [(s, p, ov, a.logs, a.slip, a.odo_scale, a.geom) for p in places
+    jobs = [(s, p, ov, a.logs, a.slip, a.odo_scale, a.geom, a.paper) for p in places
             for s in range(a.offset, a.offset + a.seeds)]
     if a.jobs > 1:
         with Pool(a.jobs) as pool:
@@ -330,7 +339,7 @@ def main():
             for r in bad)))
     if a.json:
         with open(a.json, "w") as f:
-            json.dump(dict(overrides=ov, summary=dict(sums), runs=runs), f, indent=1)
+            json.dump(dict(overrides=ov, paper=a.paper, summary=dict(sums), runs=runs), f, indent=1)
 
 
 if __name__ == "__main__":
