@@ -670,8 +670,20 @@ async def rotate(deg):
     await odom_update()
     # Command raw encoder degrees so that the believed (scaled) heading turns by deg.
     drive.settings(turn_rate=config.TURN_RATE, turn_acceleration=config.TURN_ACCEL)
-    drive.turn(deg / ctx.odom.k if getattr(ctx, "grid", False) else deg, wait=False)
-    await _settle(2000 + abs(deg) * 25)
+    grid = getattr(ctx, "grid", False)
+    bias = config.GRID_TURN_BIAS_COMPENSATION_DEG if grid else 0.0
+    # Leave very small adjustments alone. This fit comes from full turns.
+    if abs(deg) < max(10.0, 2.0 * abs(bias)):
+        bias = 0.0
+    raw = (deg - bias) / ctx.odom.k if grid else deg
+    start = ctx.odom.raw if bias else 0.0
+    drive.turn(raw, wait=False)
+    try:
+        await _settle(2000 + abs(deg) * 25)
+    finally:
+        if bias:
+            fraction = min(1.0, abs(ctx.odom.raw - start) / abs(raw))
+            ctx.odom.correct_heading(fraction * bias)
 
 
 async def unstall():
@@ -3566,6 +3578,28 @@ async def grid_inboard_lane_entry(F, G, gs, off, end_side):
     return await grid_turn_to(a.heading(F, end_side))
 
 
+async def grid_reanchor_after_block():
+    """Try a verified white-line fix at a reachable measured wall."""
+    a = ctx.arena
+    o = ctx.odom
+    walls = [(a.offset(k, side, o.x, o.y), k, side)
+             for k in (0, 1) for side in (0, 1) if a.measured[k][side]]
+    for distance, k, side in sorted(walls):
+        if distance < config.SENSOR_OFFSET_MM - 10.0:
+            continue
+        if await grid_turn_to(a.heading(k, side)) == "blocked":
+            continue
+        room = a.offset(k, side, o.x, o.y)
+        await grid_straight(max(0.0, room - config.PLOW_FRONT_MM), config.GRID_LOC_SPEED)
+        if ctx.captured:
+            return "capture"
+        ctx.anchor_pt = None
+        r = await grid_square_known(k, side, False)
+        if r in ("ok", "capture"):
+            return r
+    return "blocked"
+
+
 async def grid_lanes(F, G, gs, end_side):
     """Boustrophedon: lanes travel along family F, offsets from wall (G, gs)."""
     a = ctx.arena
@@ -3574,6 +3608,7 @@ async def grid_lanes(F, G, gs, end_side):
     k = 0
     last = None
     blocked = 0
+    tried_anchor = False
     while True:
         D = a.size(G)
         off = o0 + k * s
@@ -3587,6 +3622,7 @@ async def grid_lanes(F, G, gs, end_side):
                 r = await grid_inboard_lane_entry(F, G, gs, off, end_side)
             if r == "ok":
                 blocked = 0
+                ctx.sweep_stop_rule = None
                 ctx.lane_n += 1        # controller state (squaring cadence)
                 log_lane(F, G, gs, off, end_side)
                 r = await grid_run_lane(F, G, gs, off, end_side)
@@ -3603,9 +3639,19 @@ async def grid_lanes(F, G, gs, end_side):
         if r == "blocked":
             blocked += 1
             ev("lane {} blocked (no clear turn) -> next lane".format(k))
-            if blocked >= 2:
+            if blocked >= 2 and not config.GRID_REPLAN_BLOCKED_LANES:
                 ctx.sweep_stop_rule = ctx.turn_block_rule
                 return "blocked"
+            if config.GRID_REPLAN_BLOCKED_LANES:
+                if blocked >= 2 and not tried_anchor:
+                    tried_anchor = True
+                    r = await grid_reanchor_after_block()
+                    if r == "capture":
+                        return r
+                    if r == "ok":
+                        blocked = 0
+                        continue
+                ctx.sweep_stop_rule = ctx.turn_block_rule
         if ctx.parked is not None and marker_center() is not None:
             return "parked"
         if ctx.replan:
@@ -4437,6 +4483,10 @@ async def grid_capture_flow(mode, parked=False):
                 ev("marker unknown -> tyre parked, scan the walls")
                 r = await grid_marker_scan()
             if marker_center() is None:
+                if config.GRID_REPLAN_BLOCKED_LANES:
+                    ctx.parked = ctx.tyre_pt
+                    ctx.finding_marker = True
+                    return "resume"
                 return "END captured but marker not found"
         if config.GRID_ALIGNED_PUSH:
             r = await grid_aligned_deliver()
@@ -4601,7 +4651,13 @@ async def run_grid(mode):
         if r == "parked":
             P = ctx.parked
             ctx.parked = None
-            if await grid_spiral(P):
+            if config.GRID_REPLAN_BLOCKED_LANES:
+                ctx.finding_marker = False
+                ctx.tyre_pt = P
+                res = await grid_capture_flow(mode, True)
+                if res != "resume":
+                    return res
+            elif await grid_spiral(P):
                 res = await grid_capture_flow(mode)
                 if res != "resume":
                     return res

@@ -547,5 +547,7 @@ GRID_MARKER_FIRST = False      # Search for paper before seating the tyre in ful
 
 GRID_TURN_RETREAT_MM = 120.0    # Total retreat while seeking clearance for one localized turn.
 GRID_BLIND_RETREAT_MM = 160.0   # Net reverse travel allowed without a new line anchor, mm.
+GRID_TURN_BIAS_COMPENSATION_DEG = 0.0  # Clockwise yaw expected per in-place turn.
+GRID_REPLAN_BLOCKED_LANES = False     # Trial: retry from a line and keep searching for the paper.
 GRID_FORWARD_TURN_CLEARANCE = False  # Try a sensor-guarded forward step before a blocked turn.
 GRID_INBOARD_LANE_ENTRY = False      # Retry a blocked lateral entry from an inset waypoint.
