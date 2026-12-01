@@ -2616,13 +2616,17 @@ async def grid_turn_to(target):
 
 # ---------------------------------------------------------- line squaring
 async def spots_clear(max_back=200.0):
-    """Reverse until neither spot sees the boundary (two clean ticks)."""
+    """Reverse until neither spot sees the boundary (two clean ticks). Fenced:
+    a spot that sees a SIDE line never clears by reversing, and an unfenced
+    200 mm reverse is how the robot left the arena at odometry scale 0.90."""
     d0 = drive.distance()
     clean = 0
     while abs(drive.distance() - d0) < max_back:
         s = await tick()
         clean = 0 if is_boundary(s) else clean + 1
         if clean >= 2:
+            break
+        if ctx.arena is not None and rear_room() <= config.SEEK_SPEED * PERIOD / 1000.0 + 1.0:
             break
         drive.drive(-config.SEEK_SPEED, 0)
         await wait(PERIOD)
@@ -2828,7 +2832,10 @@ async def grid_square_known(k, side, at_line, max_fix=None):
     later = 0 if dl >= dr else 1
     pose = m["pl"] if later == 0 else m["pr"]
     delta = square_heading(dl, dr, pose[2], a.axis)
-    if abs(delta) > config.SQUARE_MAX_FIX_DEG:
+    # Localization squarings each follow one known turn: with a 10 % turn-scale
+    # error that alone is 9-10 deg plus the traverse drift, so allow more there.
+    max_fix = config.GRID_LOC_SQUARE_MAX_DEG if ctx.phase.startswith("loc") else config.SQUARE_MAX_FIX_DEG
+    if abs(delta) > max_fix:
         ev("line square: rejected {:+.1f} deg".format(delta))
         return "none"
     learn_turn_scale(delta)
@@ -2898,10 +2905,16 @@ async def grid_drive_to_wall(F, side, G, gs, off):
     if not a.known[F][side]:
         # Red paper over the line (or no clean squaring): the onset is at most
         # ~90 mm inside the line; with the opposite wall known use the prior size.
-        p = ctx.boundary_hits[-1][0] if ctx.boundary_hits else seat_point()
+        hit = ctx.boundary_hits[-1] if ctx.boundary_hits else None
+        p = hit[0] if hit is not None else seat_point()
         v = a.coord(F, p[0], p[1])
         opp = a.bounds[F][1 - side]
-        if opp is not None:
+        if hit is not None and hit[2] == "white":
+            # Squaring not clean, but a spot just saw the white line: that
+            # onset IS the line (in this odometry frame). Never fall back to
+            # the unscaled prior size when we have a measurement.
+            a.set_wall(F, side, v)
+        elif opp is not None:
             seen = abs(v - opp) + 40.0
             dim = a.long if abs(seen - a.long) < abs(seen - a.short) else a.short
             a.set_wall(F, side, opp + (dim if side == 1 else -dim))
@@ -3035,6 +3048,30 @@ async def grid_goto_lane(F, G, gs, off, end_side):
     if await grid_turn_to(a.heading(F, end_side)) == "blocked":
         return "blocked"
     return "ok"
+
+
+def snap_spot_to_wall(s):
+    """A spot reads WHITE where the estimate saw no line: shift the odometry
+    along the nearest wall's normal so that spot lies on that wall's line
+    (at most GRID_EMERGENCY_FIX_MM). Returns the wall family, or None."""
+    a = ctx.arena
+    o = ctx.odom
+    for which, ss in sensor_samples(s):
+        if not ss.white or ss.label == FINISH:
+            continue
+        p = ahead(o.x, o.y, o.heading, SPOTS[which][0], SPOTS[which][1])
+        d, k, side = a.nearest_wall(p[0], p[1])
+        if not a.known[k][side]:
+            return k
+        u, v = a.axes[k]
+        shift = clamp(d * (1.0 if side == 1 else -1.0), -config.GRID_EMERGENCY_FIX_MM,
+                      config.GRID_EMERGENCY_FIX_MM)
+        o.x += shift * u
+        o.y += shift * v
+        ctx.pos_fixes += 1
+        ctx.pos_fix_sum += abs(shift)
+        return k
+    return None
 
 
 async def grid_side_touch(s, F, end_side, G):
@@ -3206,6 +3243,12 @@ async def grid_run_lane(F, G, gs, off, end_side):
                 ev("lane: emergency brake (line ahead)")
                 ctx.emergency += 1
                 ctx.phase = "lane_emergency"
+                # The estimate said no line was there, so the estimate is wrong.
+                # The white under a spot is a fix: snap to the nearest wall.
+                kk = snap_spot_to_wall(s)
+                if kk is not None and kk != F:
+                    ev("lane: it was a side wall -> lane ends, position fixed")
+                    return "end"
                 # The estimate said the wall was not there: allow a large fix.
                 r = await grid_square_known(F, end_side, True, config.GRID_EMERGENCY_FIX_MM)
                 return "capture" if r == "capture" else "end"

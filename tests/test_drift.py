@@ -24,7 +24,9 @@ import sweep_report as R  # noqa: E402
 # 12-run values: tighter at 0.90 / 0.95 / 1.10, looser at 1.05 for tyre out (2 -> 5).
 # 150-run context (docs/sweep-generality.md, round 3): delivered at 0.95 / 1.05 rose
 # 4 / 2 -> 19 / 20, but robot out at 0.90 rose 3 -> 24 (not visible in this sample).
-BOUNDS = {0.90: (0, 1), 0.95: (0, 3), 1.05: (1, 5), 1.10: (1, 1)}   # (robot out, tyre out) of 12
+# Round 4 item 1 (robot-outs at 0.90: 24 -> 4 over 150 runs): 0.95 tyre out 3 -> 4 here;
+# 150 runs at 0.95: tyre out 42 -> 38, robot out 5 -> 3.
+BOUNDS = {0.90: (0, 1), 0.95: (0, 4), 1.05: (1, 5), 1.10: (1, 1)}   # (robot out, tyre out) of 12
 
 
 class DriftRegressionTests(unittest.TestCase):

@@ -536,3 +536,4 @@ GRID_TURN_CAL = False           # 定位时在第一面墙：退后、原地转 
 GRID_TURN_CAL_BACK_MM = 110.0   # 转 360° 前倒车这么多（推板角半径 154 mm，光斑在线上时车心离线 ~67 mm）
 GRID_LOC_TURN_SCALE_GAIN = 0.8 # 定位阶段的对线（每次只隔一次已知的 90/180° 转向）学习转角比例的增益
 GRID_REANCHOR_ROTATE = True    # 对线测出的航向误差同时用来把本段直行的位移绕起点转回去（横向位置也重新锚定）
+GRID_LOC_SQUARE_MAX_DEG = 35.0 # 定位阶段对线可接受的航向修正上限（10% 转角误差下一次 90° 转向就差 9-10°）
