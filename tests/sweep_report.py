@@ -43,6 +43,7 @@ TIRE_R = float(_cfg.TIRE_RADIUS_MM)      # 33.5 mm: flat LEGO tyre 67 mm
 MARKER_SIDE = 150.0
 PLACEMENTS = ("centre", "near_edge", "corner")
 BASE = 51000
+ODO_SCALE = None                         # --odo-scale: fixed wheel/axle scale error for drift regressions
 TURN_SLIP = 0.01                         # random slip per in-place turn (sd, fraction of the turn)
 
 
@@ -91,14 +92,16 @@ def scenario(seed, placement):
 
 def run_one(args):
     seed, placement, overrides, log_dir = args[:4]
-    global TURN_SLIP
-    if len(args) > 4:
-        TURN_SLIP = args[4]
+    slip = args[4] if len(args) > 4 else TURN_SLIP          # per call: no module state
+    odo_scale = args[5] if len(args) > 5 else ODO_SCALE
     import evaluate as E
     from diagnostics_v3 import Diagnostics
     from harness import press_right, run_script
     from sim import Sim
     start, tyre, mk, odo = scenario(seed, placement)
+    odo["turn_slip_sd"] = slip
+    if odo_scale is not None:
+        odo["odo_dist_scale"] = odo["odo_turn_scale"] = odo_scale
     inside = E.marker_inside_rect(mk, AW, AH)
     s = Sim(W=AW, H=AH, start=start, seed=seed, buttons=press_right(), markers=[mk],
             objects=[tyre], max_ms=910000, **odo)
@@ -206,6 +209,8 @@ def main():
     ap.add_argument("--logs")
     ap.add_argument("--jobs", type=int, default=os.cpu_count() or 1)
     ap.add_argument("--placements", default=",".join(PLACEMENTS))
+    ap.add_argument("--odo-scale", type=float, default=None,
+                    help="fix both odometry scale errors (e.g. 0.95 = encoders read 5%% short)")
     ap.add_argument("--slip", type=float, default=TURN_SLIP,
                     help="sd of the random slip per in-place turn (fraction), default 0.01")
     ap.add_argument("overrides", nargs="*")
@@ -217,7 +222,7 @@ def main():
     if a.logs:
         os.makedirs(a.logs, exist_ok=True)
     places = a.placements.split(",")
-    jobs = [(s, p, ov, a.logs, a.slip) for p in places for s in range(a.seeds)]
+    jobs = [(s, p, ov, a.logs, a.slip, a.odo_scale) for p in places for s in range(a.seeds)]
     if a.jobs > 1:
         with Pool(a.jobs) as pool:
             runs = pool.map(run_one, jobs, chunksize=1)

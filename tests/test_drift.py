@@ -1,0 +1,38 @@
+"""Codex #3: fixed odometry-drift regressions (no gyro).
+
+Both odometry scale errors (wheel diameter and axle track) fixed at 0.90, 0.95,
+1.05 and 1.10 on 12 fixed scenarios (4 seeds x centre / near edge / corner).
+The bounds are the measured values when this test was added (2026-12-01): a
+ratchet, they may only go down. At these errors the grid sweep still delivers
+almost nothing (see docs/sweep-generality.md, drift table); what is pinned here
+is that it does not get less safe.
+"""
+import os
+import sys
+import unittest
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+for p in (os.path.join(HERE, "mock"), HERE, os.path.join(HERE, "..", "src")):
+    if p not in sys.path:
+        sys.path.insert(0, p)
+
+import sweep_report as R  # noqa: E402
+
+BOUNDS = {0.90: (1, 1), 0.95: (1, 6), 1.05: (2, 2), 1.10: (2, 3)}   # (robot out, tyre out) of 12
+
+
+class DriftRegressionTests(unittest.TestCase):
+    def test_fixed_scale_errors(self):
+        for scale, (max_robot, max_tyre) in sorted(BOUNDS.items()):
+            runs = [R.run_one((seed, pl, {}, None, 0.01, scale))
+                    for pl in R.PLACEMENTS for seed in range(4)]
+            for r in runs:
+                self.assertNotEqual(r["result"], "(no result)", (scale, r["placement"], r["seed"]))
+            robot = sum(r["robot_out"] for r in runs)
+            tyre = sum(r["pushed_out"] for r in runs)
+            self.assertLessEqual(robot, max_robot, "scale %.2f robot out" % scale)
+            self.assertLessEqual(tyre, max_tyre, "scale %.2f tyre out" % scale)
+
+
+if __name__ == "__main__":
+    unittest.main()

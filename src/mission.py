@@ -2487,6 +2487,31 @@ def rear_room():
                        parallel_min=config.GRID_REAR_PARALLEL_MM) + over
 
 
+def footprint_ok(lookahead=None):
+    """Codex #3: lateral clearance over the next motion. Predict the pose
+    GRID_LOOKAHEAD_MM ahead and require: both wheels at most
+    GRID_WHEEL_OVER_MM past the inner edge of any line, the plow corners at most
+    GRID_PLOW_SIDE_OVER_MM, a carried tyre's centre inside. All four walls,
+    near-parallel ones included (the forward fence skips those)."""
+    a = ctx.arena
+    if a is None:
+        return True
+    o = ctx.odom
+    L = config.GRID_LOOKAHEAD_MM if lookahead is None else lookahead
+    x, y = ahead(o.x, o.y, o.heading, L)
+    for lat in (config.GRID_WHEEL_Y_MM, -config.GRID_WHEEL_Y_MM):
+        p = ahead(x, y, o.heading, 0.0, lat)
+        if a.nearest_wall(p[0], p[1])[0] < -config.GRID_WHEEL_OVER_MM:
+            return False
+    if plow_margin(x, y, o.heading) < -config.GRID_PLOW_SIDE_OVER_MM - max(0.0, -plow_margin(o.x, o.y, o.heading)):
+        return False
+    if ctx.carrying:
+        p = ahead(x, y, o.heading, config.OBJ_LEAD_MM)
+        if a.nearest_wall(p[0], p[1])[0] < 0.0:
+            return False
+    return True
+
+
 def plow_margin(x, y, h):
     """Smallest wall clearance of the two plow-front corners (negative = over a line)."""
     a = ctx.arena
@@ -2706,6 +2731,39 @@ async def square_free():
     return result
 
 
+async def turn_scale_cal(normal):
+    """No gyro: measure the turn scale once, on W1. Back off, turn 360 deg in
+    place, square on W1 again: the angle the robot is off afterwards is the
+    turn-scale error x 360 (resolution ~1.3 deg -> ~0.4 %). Applied to the
+    odometry (Odometry.set_turn_scale) and to every later rotate()."""
+    o = ctx.odom
+    await straight(-config.GRID_TURN_CAL_BACK_MM)
+    raw0 = o.raw
+    ctx.white_backoff = None
+    await rotate(360.0)
+    R = o.raw - raw0
+    await turn_to_exact(normal)
+    m = await square_measure(normal, config.GRID_TURN_CAL_BACK_MM + 80.0)
+    if ctx.captured or m["red"] or m["dl"] is None or m["dr"] is None or abs(R) < 300.0:
+        ev("turn cal: no measurement")
+        return
+    pose = m["pl"] if m["dl"] >= m["dr"] else m["pr"]
+    delta = square_heading(m["dl"], m["dr"], pose[2], normal)
+    k = clamp(o.k + delta / R, 0.85, 1.15)
+    o.correct_heading(delta)
+    o.set_turn_scale(k)
+    ctx.turn_k = k
+    ctx.raw_at_fix = o.raw
+    ev("turn cal: off {:+.1f} deg after {:.0f} raw -> turn_k {:.4f}".format(delta, R, k))
+
+
+async def turn_to_exact(target):
+    d = wrap180(target - ctx.odom.heading)
+    if abs(d) >= 1.0:
+        ctx.white_backoff = None
+        await rotate(d)
+
+
 def learn_turn_scale(delta):
     """No gyro: the encoder heading scale (axle track) is learned from line
     squarings. Between two squarings the raw encoder angle changed by R; the
@@ -2851,6 +2909,8 @@ async def grid_localize():
     ctx.axis = normal
     ctx.axis_certain = True
     ev("arena axis {:.1f} W1 at {:.0f}".format(normal, w1))
+    if config.GRID_TURN_CAL:
+        await turn_scale_cal(normal)
     side2 = 1
     legs = [(1, side2, 0, 1)]
     if config.GRID_LOC_WALLS >= 4:
@@ -3112,9 +3172,14 @@ async def grid_run_lane(F, G, gs, off, end_side):
             ctx.stall_ms = 0
             ctx.stalls += 1
             return "stall"
-        if is_boundary(s):
-            if await grid_side_touch(s, F, end_side, G) == "end":
-                drive.brake()
+        unsafe = not footprint_ok()
+        if is_boundary(s) or unsafe:
+            # Codex #3: brake first, classify afterwards (a side touch resumes
+            # on the next tick).
+            drive.brake()
+            if unsafe or await grid_side_touch(s, F, end_side, G) == "end":
+                if unsafe:
+                    ev("lane: footprint check (wheels / plow / tyre at a line)")
                 ev("lane: emergency brake (line ahead)")
                 ctx.emergency += 1
                 ctx.phase = "lane_emergency"
