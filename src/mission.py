@@ -190,6 +190,10 @@ class Ctx:
         self.localized = False       # v4: grid_localize returned ok (arena + frame consistent)
         self.replan = False          # arena size learned mid-pass: plan the lanes again
         self.touch_irq = False       # TouchInterrupt armed (grid main loop, outside the capture flow)
+        self.paper_extent = 0.0
+        self.push_ticks = 0
+        self.push_pressed = 0
+        self.push_red_d = None
         self.paper = None            # (wall k, side, along centre, inside depth) from grid_measure_paper
 
     def now(self):
@@ -3535,6 +3539,8 @@ async def grid_push_leg(P, X, tol, final):
         r = await grid_goto(S, avoid=P)
         if r == "capture":
             return "lost"               # bumped it while repositioning: re-plan from here
+        if r == "short":
+            return "blocked"            # staging not reached: never push from a wrong spot
         await grid_turn_to(h)
     ctx.phase = "deliver" if final else "carry"
     touched = ctx.carrying
@@ -3542,12 +3548,22 @@ async def grid_push_leg(P, X, tol, final):
         ctx.last_press = ctx.now()
     whites = 0
     d0 = drive.distance()
+    ctx.push_ticks = 0                  # ticks since first contact
+    ctx.push_pressed = 0                # ... with the touch pressed
+    ctx.push_red_d = None               # drive.distance() of the last red reading
     while True:
         s = await tick()
         if ctx.captured and not touched:
             touched = True
             ctx.carrying = True
             ctx.last_press = ctx.now()
+        if touched:
+            ctx.push_ticks += 1
+            if ctx.pressed_n > 0:
+                ctx.push_pressed += 1
+        for _w, ss in sensor_samples(s):
+            if ss.label == FINISH:
+                ctx.push_red_d = drive.distance()
         if touched and carry_lost():
             drive.brake()
             return "lost"
@@ -3655,6 +3671,7 @@ async def grid_measure_paper():
         e = paper_extent(k, side)
         D = 25.0
     ctx.paper = (k, side, a_c, D)
+    ctx.paper_extent = ext[1] - ext[0]
     ev("paper: wall k={} side={} along {:.0f} extent {:.0f} depth {:.0f} ({} probes)".format(
         k, side, a_c, ext[1] - ext[0], D, len(depths)))
 
@@ -3742,18 +3759,75 @@ async def grid_aligned_deliver():
         final = X is pt
         r = await grid_push_leg(P, X, config.DELIVER_TOL_MM if final else 30.0, final)
         ev("push leg", "final" if final else "via", r)
-        if r == "white" and final:
-            q = seat_point()
-            left = (pt[0] - q[0]) * (-inward[0]) + (pt[1] - q[1]) * (-inward[1])
-            r = "ok" if left <= 45.0 else "fail"
+        if final and r in ("ok", "white"):
+            r = final_push_check(pt, inward)
         if r != "ok":
             ctx.tyre_pt = seat_point() if ctx.carrying else P
             return r
         P = seat_point()
         ctx.tyre_pt = P
-    log_xy("DELIVERED", P[0], P[1])
+    red_late = ctx.push_red_d is not None and abs(drive.distance() - ctx.push_red_d) <= 60.0
     await release()
+    ok = red_late or await confirm_tyre(P)
+    if not ok:
+        ev("delivery not confirmed")
+        return "unconfirmed"
+    log_xy("DELIVERED", P[0], P[1])
     return "delivered"
+
+
+def final_push_check(pt, inward):
+    """Codex #4: the final push only counts with a sustained, confirmed touch,
+    and with the estimated tyre centre on the measured inside part of the paper
+    on BOTH axes (along the wall and across it)."""
+    if not ctx.carrying or ctx.now() - ctx.last_press > config.LOST_MS:
+        ev("final push: touch not held")
+        return "unconfirmed"
+    if ctx.push_ticks and ctx.push_pressed < config.GRID_PUSH_PRESSED_FRAC * ctx.push_ticks:
+        ev("final push: touch held only {}/{}".format(ctx.push_pressed, ctx.push_ticks))
+        return "unconfirmed"
+    if ctx.paper is None:
+        return "ok"
+    a = ctx.arena
+    k, side, a_c, D = ctx.paper
+    q = seat_point()
+    va = a.axes[1 - k]
+    along = (q[0] - pt[0]) * va[0] + (q[1] - pt[1]) * va[1]
+    depth = a.offset(k, side, q[0], q[1])
+    tol = max(config.GRID_ALONG_TOL_MM, ctx.paper_extent / 2.0 - 25.0)
+    if abs(along) > tol or depth < -5.0 or depth > D + 5.0:
+        ev("final push: off target along {:.0f} depth {:.0f} (D {:.0f})".format(along, depth, D))
+        return "unconfirmed"
+    return "ok"
+
+
+async def confirm_tyre(P):
+    """After the release: creep back and require the touch to press again
+    with the tyre estimate within GRID_CONFIRM_TOL_MM of P (an empty plow or a
+    tyre left elsewhere does not)."""
+    rel, dist = ctx.odom.bearing_to(P[0], P[1])
+    if abs(rel) > 30.0:
+        return False
+    ctx.captured = False
+    ctx.pressed_n = 0
+    d0 = drive.distance()
+    limit = dist - config.OBJ_LEAD_MM + config.GRID_CONFIRM_TOL_MM
+    ok = False
+    while abs(drive.distance() - d0) < limit:
+        s = await tick()
+        if ctx.pressed_n > 0:
+            q = seat_point()
+            ok = hypot(q[0] - P[0], q[1] - P[1]) <= config.GRID_CONFIRM_TOL_MM + 20.0
+            break
+        if is_boundary(s):
+            break
+        drive.drive(config.GRID_SEAT_SPEED, 0)
+        await wait(PERIOD)
+    drive.brake()
+    await straight(-config.FINISH_BACK_MM)
+    ctx.captured = False
+    ctx.pressed_n = 0
+    return ok
 
 
 async def grid_carry_out(P, W):
@@ -3865,6 +3939,7 @@ async def grid_capture_flow(mode, parked=False):
         ctx.tyre_pt = p
         log_xy("CAPTURE", p[0], p[1])
     tries = 0
+    unconfirmed = 0
     while tries < 6:
         tries += 1
         if marker_center() is None:
@@ -3895,7 +3970,16 @@ async def grid_capture_flow(mode, parked=False):
                 ctx.tyre_pt = seat_point()
         ev("deliver:", r)
         if r == "delivered":
-            return "DELIVERED (unverified, check by eye)"
+            return "DELIVERED (touch + position confirmed)"
+        if r == "unconfirmed":
+            unconfirmed += 1
+            if unconfirmed >= 2:
+                return "DELIVERY_UNCONFIRMED"
+            ev("delivery unconfirmed: retry once")
+            ctx.paper = None            # measure the paper again
+            if ctx.carrying:
+                await grid_release()
+            continue
         if r in ("lost", "miss"):
             if await grid_spiral_recover():
                 continue

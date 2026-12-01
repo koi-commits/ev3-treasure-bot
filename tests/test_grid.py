@@ -220,3 +220,18 @@ class LoggingIsReadOnlyTests(unittest.TestCase):
             self.assertEqual(on["path_sig"], off["path_sig"], (pl, seed))
             self.assertEqual((on["t"], on["tyre_end"], on["result"]),
                              (off["t"], off["tyre_end"], off["result"]), (pl, seed))
+
+
+class DeliveryCheckTests(unittest.TestCase):
+    """Codex #4: no DELIVERED without the touch held during the final push."""
+
+    def test_delivered_runs_held_the_touch(self):
+        import tempfile
+        tmp = tempfile.mkdtemp()
+        for pl, seed in (("centre", 0), ("centre", 4), ("near_edge", 7)):
+            r = R.run_one((seed, pl, {}, tmp))
+            log = open(os.path.join(tmp, "%s_%02d.log" % (pl, seed))).read()
+            if r["result"].startswith("DELIVERED"):
+                self.assertNotIn("touch not held", log)
+                self.assertIn("CAPTURE", log)
+            self.assertNotIn("DELIVERED (unverified", log)
