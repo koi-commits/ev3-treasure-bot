@@ -41,7 +41,7 @@ import config as _cfg  # noqa: E402
 AW = int(_cfg.ARENA_INTERIOR_W_MM)
 AH = int(_cfg.ARENA_INTERIOR_H_MM)
 TIRE_R = float(_cfg.TIRE_RADIUS_MM)      # 33.5 mm: flat LEGO tyre 67 mm
-MARKER_SIDE = 150.0
+MARKER_SIDE = float(_cfg.MARKER_SIDE_MM)   # paper side; set the measured size in src/config.py
 PLACEMENTS = ("centre", "near_edge", "corner")
 BASE = 51000
 ODO_SCALE = None                         # --odo-scale: fixed wheel/axle scale error for drift regressions
@@ -126,8 +126,14 @@ def run_one(args):
     res = [l for l in out.splitlines() if l.startswith("result:")]
     delivered = (inside[0] <= o["x"] <= inside[2] and inside[1] <= o["y"] <= inside[3]
                  and not o["out"])
+    # MARKER_SIDE_MM criterion: tyre centre anywhere on the paper square (the part
+    # over the line included), tyre not out; and a 15 mm near-miss of the inside part.
+    on_paper = (mk[0] <= o["x"] <= mk[2] and mk[1] <= o["y"] <= mk[3]) and not o["out"]
+    gap = max(inside[0] - o["x"], 0.0, o["x"] - inside[2]) + max(inside[1] - o["y"], 0.0, o["y"] - inside[3])
+    near_miss = (not delivered) and gap <= 15.0 and not o["out"]
     r = dict(seed=seed, placement=placement, result=res[0][8:] if res else "(no result)",
-             delivered=delivered, pushed_out=bool(o["out"]),
+             delivered=delivered, on_paper=on_paper, near_miss=near_miss, miss_mm=round(gap, 1),
+             pushed_out=bool(o["out"]),
              never_touched="first_push_t" not in o,
              seated="captured_t" in o, robot_out=bool(s.robot_out), wheel_beyond=bool(s.wheel_max_out > s.band),
              t=s.t / 1000.0, coverage=diag.result()["coverage"],
@@ -183,16 +189,19 @@ def _phases(runs, key):
 def breakdown(runs, places):
     """Failure breakdown under the table (same runs)."""
     lines = ["| placement | tyre pushed out, by phase | robot left arena, by phase | claimed DELIVERED, "
-             "not on paper | DELIVERY_UNCONFIRMED | marker never found |",
-             "|---|---|---|---|---|---|"]
+             "not on paper | DELIVERY_UNCONFIRMED | marker never found | delivered: strict / "
+             "paper square / +near miss <= 15 mm |",
+             "|---|---|---|---|---|---|---|"]
     for p in list(places) + ["all"]:
         rr = runs if p == "all" else [r for r in runs if r["placement"] == p]
-        lines.append("| %s | %s | %s | %d | %d | %d |" % (
+        lines.append("| %s | %s | %s | %d | %d | %d | %d / %d / %d |" % (
             p, _phases([r for r in rr if r["pushed_out"]], "object_out_phase"),
             _phases([r for r in rr if r["robot_out"]], "robot_out_phase"),
             _count(rr, lambda r: r["result"].startswith("DELIVERED") and not r["delivered"]),
             _count(rr, lambda r: "UNCONFIRMED" in r["result"]),
-            _count(rr, lambda r: "marker not found" in r["result"])))
+            _count(rr, lambda r: "marker not found" in r["result"]),
+            _count(rr, lambda r: r["delivered"]), _count(rr, lambda r: r.get("on_paper")),
+            _count(rr, lambda r: r["delivered"] or r.get("near_miss"))))
     return "\n".join(lines)
 
 
