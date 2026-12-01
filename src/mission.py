@@ -2860,7 +2860,6 @@ def log_lane(F, G, gs, off, end_side):
         u = fv if F == 0 else gv
         v = gv if F == 0 else fv
         pts.append(frame_xy(u * a.axes[0][0] + v * a.axes[1][0], u * a.axes[0][1] + v * a.axes[1][1]))
-    ctx.lane_n += 1
     print("LANE", ctx.lane_n, pts[0][0], pts[0][1], pts[1][0], pts[1][1])
 
 
@@ -3129,6 +3128,7 @@ async def grid_lanes(F, G, gs, end_side):
         r = await grid_goto_lane(F, G, gs, off, end_side)
         if r == "capture":
             return r
+        ctx.lane_n += 1                 # controller state (squaring cadence), not logging
         log_lane(F, G, gs, off, end_side)
         r = await grid_run_lane(F, G, gs, off, end_side)
         ev("lane {} F{} off {:.0f} -> {}".format(k, F, off, r))
@@ -3776,6 +3776,7 @@ async def grid_marker_scan():
             off = config.GRID_SCAN_OFFSET_MM
             r = await grid_goto_lane(F, k, side, off, end_side)
             if r != "capture":
+                ctx.lane_n += 1
                 log_lane(F, k, side, off, end_side)
                 r = await grid_run_lane(F, k, side, off, end_side)
             ev("marker scan leg", leg, r, marker_center())
@@ -4099,7 +4100,8 @@ async def main():
         drive.brake()
     if ctx.grid_log:
         log_coverage()
-    print("EXIT", ctx.now(), result)
+    if config.GRID_LOG:
+        print("EXIT", ctx.now(), result)
 
     o = ctx.odom
     print("==== SUMMARY ====")

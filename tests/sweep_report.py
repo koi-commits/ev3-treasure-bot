@@ -125,6 +125,7 @@ def run_one(args):
              seated="captured_t" in o, robot_out=bool(s.robot_out),
              t=s.t / 1000.0, coverage=diag.result()["coverage"],
              coverage_grid=diag.result()["coverage_grid"],
+             path_sig=hash(tuple(track)),
              robot_out_phase=diag.robot_out_phase,
              object_out_phase=diag.object_phases.get(0),
              tyre0=(round(tyre["x"]), round(tyre["y"])), tyre_end=(round(o["x"]), round(o["y"])),

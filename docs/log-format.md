@@ -7,6 +7,8 @@ simulator (`tests/sweep_report.py --logs DIR` writes one file per run). A plot t
 needs to read lines whose **first token** is one of the tags below and ignore everything
 else (the robot also prints `[  t] ...` event text, `  trace ...` lines and a SUMMARY).
 
+`GRID_LOG` only switches printing: the controller never reads anything the logger
+produces (a test runs the same seeds with logging on and off and requires identical motion).
 All values are **integers** (cheap to print on the EV3; no f-strings), separated by single
 spaces, one event per line.
 
@@ -41,7 +43,7 @@ spaces, one event per line.
 | `LOSS <t_ms> <x_mm> <y_mm>` | carried tyre lost, or a push to a parked tyre missed it | last tyre estimate (spiral centre) |
 | `RECOVER <t_ms> <x_mm> <y_mm>` | tyre re-captured by the loss spiral | new tyre estimate |
 | `DELIVERED <t_ms> <x_mm> <y_mm>` | push to the target finished, just before reversing away | estimated tyre centre (robot's belief, not verified) |
-| `EXIT <t_ms> <reason...>` | end of the mission (always printed, all modes) | `reason` = rest of the line, e.g. `DELIVERED (unverified, check by eye)`, `END object not found`, `ABORT ('mission timeout',)` |
+| `EXIT <t_ms> <reason...>` | end of the mission (all modes, whenever `GRID_LOG = True`) | `reason` = rest of the line, e.g. `DELIVERED (unverified, check by eye)`, `END object not found`, `ABORT ('mission timeout',)` |
 
 Extra lines (optional to read):
 
