@@ -26,7 +26,9 @@ import sweep_report as R  # noqa: E402
 # 4 / 2 -> 19 / 20, but robot out at 0.90 rose 3 -> 24 (not visible in this sample).
 # Round 4 item 1 (robot-outs at 0.90: 24 -> 4 over 150 runs): 0.95 tyre out 3 -> 4 here;
 # 150 runs at 0.95: tyre out 42 -> 38, robot out 5 -> 3.
-BOUNDS = {0.90: (0, 1), 0.95: (0, 4), 1.05: (1, 5), 1.10: (1, 1)}   # (robot out, tyre out) of 12
+# Re-measured after that commit: robot out 0 at every scale (tighter); tyre out at
+# 1.10 1 -> 2 (150 runs at 1.10: see docs drift table).
+BOUNDS = {0.90: (0, 1), 0.95: (0, 4), 1.05: (0, 2), 1.10: (0, 2)}   # (robot out, tyre out) of 12
 
 
 class DriftRegressionTests(unittest.TestCase):
