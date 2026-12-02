@@ -16,6 +16,8 @@ turn, and a heading random walk of 0.5 deg per sqrt(100 mm) while pushing the ty
 
 Ground truth only (the controller never sees it):
   delivered      tyre centre on the inside part of the paper and not out
+  centre_on_paper tyre centre on the full physical paper square
+  paper_offset_mm final tyre centre minus full paper centre (dx, dy, Euclidean)
   pushed_out     tyre centre beyond the outer edge of the white line
   never_touched  robot never moved the tyre at all
   robot_out      both wheels beyond the white line at the same instant
@@ -30,6 +32,7 @@ import os
 import random
 import sys
 from multiprocessing import Pool
+from statistics import median
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 for _p in (os.path.join(HERE, "mock"), HERE, os.path.join(HERE, "..", "src")):
@@ -103,7 +106,16 @@ def scenario(seed, placement, arena=LAB_ARENA, paper="wall"):
     return start, tyre, mk, odo
 
 
-def run_one(args, arena=LAB_ARENA, lab_calibration=True):
+def paper_geometry(marker, x, y):
+    """Centre membership and signed world-axis offset for the full paper."""
+    x0, y0, x1, y1 = marker[:4]
+    dx = x - (x0 + x1) / 2
+    dy = y - (y0 + y1) / 2
+    return x0 <= x <= x1 and y0 <= y <= y1, (dx, dy, math.hypot(dx, dy))
+
+
+def run_one(args, arena=LAB_ARENA, lab_calibration=True, *, observer=None, record_trace=True):
+    """Run the test mission and optionally skip offline coverage and path logging."""
     width, height = arena
     seed, placement, overrides, log_dir = args[:4]
     geom_mode = args[6] if len(args) > 6 else GEOM_MODE
@@ -134,18 +146,22 @@ def run_one(args, arena=LAB_ARENA, lab_calibration=True):
         from sim import LAB_GEOMETRY, lab_geom
         geom = lab_geom()
         lab = dict(LAB_GEOMETRY)
-    s = Sim(W=width, H=height, start=start, seed=seed, buttons=press_right(), markers=[mk],
-            objects=[tyre], max_ms=910000, geom=geom, **odo)
+    sim_class = Sim if observer is None else observer.sim_class
+    s = sim_class(W=width, H=height, start=start, seed=seed, buttons=press_right(), markers=[mk],
+                  objects=[tyre], max_ms=910000, geom=geom, **odo)
     if demo_delay is not None:
         s.demo_frame_cost_ms = demo_delay
-    diag = Diagnostics(s)
+    diag = Diagnostics(s) if record_trace or log_dir else None
     track = []
 
     def hook(sim):
-        diag.step(sim)
-        if int(sim.t) % 100 == 0:
-            o = sim.objects[0]
-            track.append((round(sim.x), round(sim.y), round(o["x"]), round(o["y"])))
+        if diag is not None:
+            diag.step(sim)
+            if int(sim.t) % 100 == 0:
+                o = sim.objects[0]
+                track.append((round(sim.x), round(sim.y), round(o["x"]), round(o["y"])))
+        if observer is not None:
+            observer.step(sim)
     s.step_hook = hook
     c = E.rgb_cfg(MISSION_MODE="full", MISSION_MAX_MS=900000)
     if ablation is not None:
@@ -184,24 +200,29 @@ def run_one(args, arena=LAB_ARENA, lab_calibration=True):
                  and not o["out"])
     # MARKER_SIDE_MM criterion: tyre centre anywhere on the paper square (the part
     # over the line included), tyre not out; and a 15 mm near-miss of the inside part.
-    on_paper = (mk[0] <= o["x"] <= mk[2] and mk[1] <= o["y"] <= mk[3]) and not o["out"]
+    centre_on_paper, paper_offset = paper_geometry(mk, o["x"], o["y"])
+    on_paper = centre_on_paper and not o["out"]
     gap = max(inside[0] - o["x"], 0.0, o["x"] - inside[2]) + max(inside[1] - o["y"], 0.0, o["y"] - inside[3])
     near_miss = (not delivered) and gap <= 15.0 and not o["out"]
     r = dict(seed=seed, placement=placement, result=res[0][8:] if res else "(no result)",
              delivered=delivered, on_paper=on_paper, near_miss=near_miss, miss_mm=round(gap, 1),
+             centre_on_paper=centre_on_paper, paper_offset_mm=paper_offset,
              pushed_out=bool(o["out"]),
              never_touched="first_push_t" not in o,
              sweep_stop_rule=getattr(mission, "sweep_stop_rule", None),
              seated="captured_t" in o, end_phase=end_phase, robot_out=bool(s.robot_out), wheel_beyond=bool(s.wheel_max_out > s.band),
-             t=s.t / 1000.0, coverage=diag.result()["coverage"],
-             coverage_grid=diag.result()["coverage_grid"],
-             path_sig=hash(tuple(track)),
-             robot_out_phase=diag.robot_out_phase,
-             object_out_phase=diag.object_phases.get(0),
+             t=s.t / 1000.0,
              tyre0=(round(tyre["x"]), round(tyre["y"])), tyre_end=(round(o["x"]), round(o["y"])),
              start=(round(start[0]), round(start[1]), round(math.degrees(start[2]))),
              marker=[round(v, 1) for v in mk[:4]],
              err=math.hypot(o["x"] - (inside[0] + inside[2]) / 2, o["y"] - (inside[1] + inside[3]) / 2))
+    if diag is not None:
+        coverage = diag.result()
+        r.update(coverage=coverage["coverage"], coverage_grid=coverage["coverage_grid"],
+                 path_sig=hash(tuple(track)), robot_out_phase=diag.robot_out_phase,
+                 object_out_phase=diag.object_phases.get(0))
+    if observer is not None:
+        r.update(observer.result())
     if demo_delay is not None:
         from demo_display import TONES
         names = {hz: name for name, hz in TONES.items()}
@@ -229,7 +250,9 @@ def summarize(runs):
     ts = sorted(r["t"] for r in runs)
     td = sorted(r["t"] for r in runs if r["delivered"])
     med = lambda v: v[len(v) // 2] if v else float("nan")
-    return dict(n=n, delivered=k("delivered"), pushed_out=k("pushed_out"),
+    offsets = tuple(median(axis) for axis in zip(*(r["paper_offset_mm"] for r in runs)))
+    return dict(n=n, delivered=k("delivered"), centre_on_paper=k("centre_on_paper"),
+                median_paper_offset_mm=offsets, pushed_out=k("pushed_out"),
                 never_touched=k("never_touched"), robot_out=k("robot_out"),
                 wheel_beyond=k("wheel_beyond"),
                 median_t=med(ts), median_t_delivered=med(td),
@@ -252,7 +275,7 @@ def _phases(runs, key):
 def breakdown(runs, places):
     """Failure breakdown under the table (same runs)."""
     lines = ["| placement | tyre pushed out, by phase | robot left arena, by phase | claimed DELIVERED, "
-             "not on paper | DELIVERY_UNCONFIRMED | marker never found | delivered: strict / "
+             "outside strict criterion | DELIVERY_UNCONFIRMED | marker never found | delivered: strict / "
              "paper square / +near miss <= 15 mm |",
              "|---|---|---|---|---|---|---|"]
     for p in list(places) + ["all"]:
@@ -358,12 +381,14 @@ def outcome_table(runs, places):
 
 
 def table(summaries):
-    lines = ["| placement | n | delivered | tyre pushed out | tyre never touched | robot left arena "
+    lines = ["| placement | n | strict delivered | tyre centre on paper | median paper offset dx / dy / Euclidean, all runs (mm) "
+             "| tyre pushed out | tyre never touched | robot left arena "
              "| single wheel beyond the line | median time (all / delivered) | sim coverage |",
-             "|---|---|---|---|---|---|---|---|---|"]
+             "|---|---|---|---|---|---|---|---|---|---|---|"]
     for name, s in summaries:
-        lines.append("| %s | %d | **%d** | %d | %d | %d | %d | %.0f / %.0f s | %.0f%% |" % (
-            name, s["n"], s["delivered"], s["pushed_out"], s["never_touched"], s["robot_out"],
+        offset = " / ".join("%.1f" % v for v in s["median_paper_offset_mm"]) or "-"
+        lines.append("| %s | %d | **%d** | %d | %s | %d | %d | %d | %d | %.0f / %.0f s | %.0f%% |" % (
+            name, s["n"], s["delivered"], s["centre_on_paper"], offset, s["pushed_out"], s["never_touched"], s["robot_out"],
             s["wheel_beyond"],
             s["median_t"], s["median_t_delivered"], 100 * s["coverage"]))
     return "\n".join(lines)
