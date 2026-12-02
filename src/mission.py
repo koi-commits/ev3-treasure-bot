@@ -36,7 +36,7 @@ mission.py — 完整自主任务。逻辑全部【离线验证，待实机验�
 
 import config
 from arming import calibration_problems, sensor_problems
-from common import aread, battery_check, log, require_gyro_sign, wait_for_button
+from common import aread, battery_check, log, require_gyro_sign, wait_for_motion
 from fsm import (CLEAR, CRUISE, ESCAPE, EdgeFollower, LoadMonitor, Odometry, axis_snap,
                  diagonal_choices, heading_of, rotate_about, straight_run_heading, tap_verdict,
                  wrap180)
@@ -4861,7 +4861,8 @@ async def main():
     problems += await sensor_problems(config, color, color_right, touch)
     if await refuse_arming(problems):
         return
-    await wait_for_button(ev3, prompt="RIGHT to start")
+    # Review #6: a RIGHT already held at the prompt must be released and pressed again.
+    await wait_for_motion(ev3, "RIGHT to start")
     ev3.light.on(Color.GREEN)
     ctx = Ctx(sense)
     # v3 的三个模式用陀螺航向 + 触碰捕获；edge_to_finish / survey / calib 是已实机验证的

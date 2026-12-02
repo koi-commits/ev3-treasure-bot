@@ -245,3 +245,27 @@ class ArmingGateTests(unittest.TestCase):
         self.assertNotIn("ARM REFUSED", out)
         self.assertIn("RIGHT to start", out)
         self.assertGreater(abs(s.dist_acc) + abs(s.ang_acc), 1.0)
+
+
+# ------------------------------------------------------------------ #6
+class FreshStartPressTests(unittest.TestCase):
+    """Review #6: wait_for_button() accepted a RIGHT already held before the
+    prompt and armed motion on its release."""
+
+    def run_mission(self, buttons, max_ms):
+        from pybricks.parameters import Button
+        s = Sim(start=(500, 400, 0), max_ms=max_ms,
+                buttons=[(t0, t1, Button.RIGHT) for t0, t1 in buttons])
+        return run_script("mission", s, allow_timeout=True, **E.rgb_cfg(MISSION_MODE="full"))
+
+    def test_held_right_does_not_start(self):
+        out, s = self.run_mission([(0, 2000)], 6000)
+        self.assertIn("(sim timeout)", out)
+        self.assertAlmostEqual(s.dist_acc, 0, places=3)
+        self.assertAlmostEqual(s.ang_acc, 0, places=3)
+        self.assertIsNone(s.man)
+
+    def test_release_then_fresh_press_starts(self):
+        out, s = self.run_mission([(0, 2000), (3000, 3200)], 6000)
+        self.assertGreater(abs(s.dist_acc) + abs(s.ang_acc), 1.0)
+
