@@ -292,3 +292,115 @@ class StartupReverseTests(unittest.TestCase):
         out, s, trace = lab_run(0, start=self.START_ON_LINE, max_ms=20000)
         self.assertIn("start on white -> back", out)
         self.assertNotIn("start reverse", out)
+
+
+# ------------------------------------------------------------------ #4
+class BlockedLaneRetryTests(unittest.TestCase):
+    """Review #4: grid_reanchor_after_block() discarded the distance returned
+    by grid_straight() and squared even when the approach moved 0 mm, so a
+    different line could correct the pose against the wrong wall."""
+
+    def arena(self):
+        from boundary import Arena
+        a = Arena(0.0, 1100, 730)
+        for k, side, v in ((0, 0, 0.0), (0, 1, 1100.0), (1, 0, 0.0), (1, 1, 730.0)):
+            a.set_wall(k, side, v)
+        return a
+
+    def env(self, moved, line_at=None):
+        """Robot at (500, 365) heading 0 (wall k0 s1 at x = 1100 ahead).
+        line_at: point the left spot's line maps to, or None (no line seen)."""
+        from fsm import wrap180
+        from mission_consts import SPOTS
+        a = self.arena()
+        calls = []
+        o = NS(x=500.0, y=365.0, heading=0.0)
+        ctx = NS(arena=a, odom=o, captured=False, anchor_pt="A")
+
+        async def grid_turn_to(h):
+            o.heading = h
+            return "ok"
+
+        async def grid_straight(mm, speed=None):
+            calls.append(("straight", round(mm)))
+            return moved
+
+        async def grid_square_known(k, side, at_line, max_fix=None, strict=False):
+            calls.append(("square", k, side, strict))
+            return "ok"
+
+        async def tick():
+            left = NS(white=line_at is not None, label="white" if line_at else "floor", right=None)
+            return left
+
+        def ahead(x, y, h, d, lat=0.0):
+            return line_at if line_at is not None else (x + d, y)
+
+        cfg = NS(SENSOR_OFFSET_MM=67, PLOW_FRONT_MM=150.0, GRID_LOC_SPEED=60.0,
+                 GRID_RETRY_APPROACH_TOL_MM=10.0, GRID_RETRY_WALL_TOL_MM=60.0)
+        env = mission_functions("grid_reanchor_after_block", "line_on_wall", "sensor_samples",
+                                ctx=ctx, config=cfg, grid_turn_to=grid_turn_to,
+                                grid_straight=grid_straight, grid_square_known=grid_square_known,
+                                tick=tick, ahead=ahead, SPOTS=SPOTS, wrap180=wrap180,
+                                is_boundary_left=lambda s: s.white, ev=lambda *a: calls.append(a))
+        return env, calls
+
+    def squares(self, calls):
+        return [c for c in calls if c[0] == "square"]
+
+    def test_zero_distance_approach_does_not_square(self):
+        env, calls = self.env(moved=0.0)
+        r = asyncio.run(env["grid_reanchor_after_block"]())
+        self.assertEqual(r, "blocked")
+        self.assertEqual(self.squares(calls), [])
+
+    def test_line_on_a_different_wall_is_not_evidence(self):
+        # Fenced 0 mm, but the spot sees the k1 s1 line (y = 730), not the target wall.
+        env, calls = self.env(moved=0.0, line_at=(560.0, 735.0))
+        asyncio.run(env["grid_reanchor_after_block"]())
+        self.assertNotIn(("square", 0, 1, True), calls)
+
+    def test_line_on_the_intended_wall_is_evidence(self):
+        env, calls = self.env(moved=0.0, line_at=(1095.0, 365.0))
+        r = asyncio.run(env["grid_reanchor_after_block"]())
+        self.assertEqual(r, "ok")
+        self.assertEqual(self.squares(calls), [("square", 0, 1, True)])
+
+    def test_completed_approach_squares_strictly(self):
+        env, calls = self.env(moved=450.0)
+        r = asyncio.run(env["grid_reanchor_after_block"]())
+        self.assertEqual(r, "ok")
+        # The nearest measured wall (k1 s0, 365 mm) is tried first.
+        self.assertEqual(self.squares(calls), [("square", 1, 0, True)])
+
+    def test_strict_squaring_rejects_inconsistent_line_before_correcting(self):
+        from mission_consts import SPOTS
+        a = self.arena()
+        o = NS(x=900.0, y=365.0, heading=0.0, k=1.0, raw=0.0,
+               correct_heading=lambda d: self.fail("heading corrected"))
+        ctx = NS(arena=a, odom=o, captured=False, square_tries=0, phase="lane_change",
+                 anchor_pt=None)
+        learned = []
+
+        async def square_measure(h, limit):
+            # Both spots meet a line 120 mm before the measured wall (x = 980).
+            pose = (980.0 - 67.0, 365.0, 0.0)
+            return {"dl": 10.0, "dr": 10.0, "pl": pose, "pr": pose, "red": False}
+
+        def ahead(x, y, h, d, lat=0.0):
+            r = -h * math.pi / 180.0
+            return x + d * math.cos(r) - lat * math.sin(r), y + d * math.sin(r) + lat * math.cos(r)
+
+        from fsm import wrap180
+        cfg = NS(GRID_SQUARE_BACK_MM=40.0, GRID_LOC_SQUARE_MAX_DEG=35.0, SQUARE_MAX_FIX_DEG=15.0,
+                 SQUARE_MIN_FIX_DEG=0.5, GRID_REANCHOR_ROTATE=True, GRID_POS_FIX_MAX_MM=60.0,
+                 SENSOR_LATERAL_MM=32, SENSOR_RIGHT_LATERAL_MM=-32)
+        env = mission_functions("grid_square_known", "square_heading", ctx=ctx, config=cfg,
+                                square_measure=square_measure, ahead=ahead, SPOTS=SPOTS,
+                                learn_turn_scale=learned.append, ev=lambda *a: None,
+                                wrap180=wrap180, atan2=math.atan2, pi=math.pi, clamp=None,
+                                rotate_about=None, on_wall_known=None)
+        r = asyncio.run(env["grid_square_known"](0, 1, False, strict=True))
+        self.assertEqual(r, "none")
+        self.assertEqual((o.x, o.y), (900.0, 365.0))
+        self.assertEqual(learned, [])

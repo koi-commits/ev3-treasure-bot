@@ -3129,7 +3129,7 @@ def on_wall_known(k):
     log_arena()
 
 
-async def grid_square_known(k, side, at_line, max_fix=None):
+async def grid_square_known(k, side, at_line, max_fix=None, strict=False):
     """Square on wall (k, side) with a known axis: heading fix (line squaring)
     and, for a known wall, a position fix along its normal; an unknown wall
     gets set. Empty plow only; a touch stops it. Returns 'ok' / 'red' /
@@ -3163,6 +3163,14 @@ async def grid_square_known(k, side, at_line, max_fix=None):
     if abs(delta) > max_fix:
         ev("line square: rejected {:+.1f} deg".format(delta))
         return "none"
+    if strict and a.measured[k][side]:
+        # Review #4: check the observation against the measured wall before any
+        # heading / pose / turn-scale correction; reject instead of clamping.
+        p = ahead(pose[0], pose[1], pose[2] + delta, SPOTS[later][0], SPOTS[later][1])
+        miss = a.bounds[k][side] - a.coord(k, p[0], p[1])
+        if abs(miss) > config.GRID_POS_FIX_MAX_MM:
+            ev("line square: inconsistent with wall k{} s{} by {:.0f} mm, rejected".format(k, side, miss))
+            return "none"
     learn_turn_scale(delta)
     if abs(delta) >= config.SQUARE_MIN_FIX_DEG:
         A = ctx.anchor_pt
@@ -3686,14 +3694,40 @@ async def grid_reanchor_after_block():
         if await grid_turn_to(a.heading(k, side)) == "blocked":
             continue
         room = a.offset(k, side, o.x, o.y)
-        await grid_straight(max(0.0, room - config.PLOW_FRONT_MM), config.GRID_LOC_SPEED)
+        want = max(0.0, room - config.PLOW_FRONT_MM)
+        moved = await grid_straight(want, config.GRID_LOC_SPEED)
         if ctx.captured:
             return "capture"
+        # Review #4: square only after a completed guarded approach, or with a
+        # line under a spot that lies on the intended wall. A fenced 0 mm
+        # approach must not square on whatever line is ahead.
+        if moved < want - config.GRID_RETRY_APPROACH_TOL_MM and not await line_on_wall(k, side):
+            ev("reanchor: approach {:.0f} of {:.0f} mm, no line on wall k{} s{} -> skip".format(
+                moved, want, k, side))
+            continue
         ctx.anchor_pt = None
-        r = await grid_square_known(k, side, False)
+        r = await grid_square_known(k, side, False, strict=True)
         if r in ("ok", "capture"):
             return r
     return "blocked"
+
+
+async def line_on_wall(k, side):
+    """A spot sees a line now, and every spot on a line maps onto wall (k, side)
+    within GRID_RETRY_WALL_TOL_MM (and that wall is the nearest one)."""
+    a = ctx.arena
+    s = await tick()
+    o = ctx.odom
+    seen = False
+    for which, spot in sensor_samples(s):
+        if not is_boundary_left(spot):
+            continue
+        p = ahead(o.x, o.y, o.heading, SPOTS[which][0], SPOTS[which][1])
+        d, kk, ss = a.nearest_wall(p[0], p[1])
+        if (kk, ss) != (k, side) or abs(a.offset(k, side, p[0], p[1])) > config.GRID_RETRY_WALL_TOL_MM:
+            return False
+        seen = True
+    return seen
 
 
 async def grid_lanes(F, G, gs, end_side):
