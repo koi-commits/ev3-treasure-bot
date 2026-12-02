@@ -51,7 +51,7 @@ class TestConfigGeometry(unittest.TestCase):
 
     def test_sim_geometry_matches_config(self):
         """仿真几何必须与 config 的实测值一致，否则 evaluate 的统计就不代表实机几何。"""
-        g = sim.GEOM
+        g = dict(sim.GEOM, **sim.lab_geom())
         self.assertTrue(g.get("v3"), "sim GEOM must be the v3 (CB-based) plow")
         self.assertAlmostEqual(g["cb"] + g["wall_far"], float(self.cfg.PLOW_FRONT_MM), places=6)
         self.assertAlmostEqual(g["v_tip_y"], float(self.cfg.PLOW_TIP_HALF_MM), places=6)

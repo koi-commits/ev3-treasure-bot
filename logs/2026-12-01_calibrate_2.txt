@@ -1,0 +1,21 @@
+[pbrun] hub=Platypus
+.\pbrun.cmd : Connected to Platypus (EV3 brick, firmware 4.1.2).
+所在位置 行:1 字符: 154
++ ... ); cd 'D:\ev3机器人作业\ev3-gh'; .\pbrun.cmd src\calibrate.py 2>&1 | Tee-O ...
++                                 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (Connected to Pl...irmware 4.1.2).:String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+CALIBRATE
+1 black, 2 white
+put on BLACK, press RIGHT
+BLACK: n=30 min=3.1 max=3.6 avg=3.3
+BLACK avg= 3
+put on WHITE, press RIGHT
+WHITE: n=30 min=32.9 max=33.4 avg=33.2
+WHITE avg= 33
+--- result ---
+BLACK_REFLECTION = 3.3
+WHITE_REFLECTION = 33.2
+threshold = 18.2
+see terminal for values

@@ -1,0 +1,15 @@
+[pbrun] hub=Platypus
+.\pbrun.cmd : Connected to Platypus (EV3 brick, firmware 4.1.2).
+所在位置 行:1 字符: 154
++ ... e); cd 'D:\ev3机器人作业\ev3-gh'; .\pbrun.cmd src\motor_id.py 2>&1 | Tee-O ...
++                                  ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (Connected to Pl...irmware 4.1.2).:String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+motor_id: A then D, 150 deg/s, 2.0 s each
+--- Port.A (config LEFT) spinning ---
+A angle delta: 297
+--- pause 2.5 s ---
+--- Port.D (config RIGHT) spinning ---
+D angle delta: 296
+done

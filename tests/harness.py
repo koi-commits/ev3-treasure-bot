@@ -45,7 +45,10 @@ def run_script(name, sim, seed=0, quiet=True, allow_timeout=False, **overrides):
     返回 (stdout 文本, sim)。"""
     import sim as simmod
     simmod.SIM_HOLDER.sim = sim
-    calibration = dict(BLACK_REFLECTION=simmod.FLOOR["refl"], WHITE_REFLECTION=simmod.WHITE["refl"])
+    # Pin the older measured arena and plow for existing desktop fixtures.
+    calibration = dict(BLACK_REFLECTION=simmod.FLOOR["refl"], WHITE_REFLECTION=simmod.WHITE["refl"],
+                       OBJ_LEAD_MM=100, PLOW_FRONT_MM=143, ARENA_DIAG_MM=1580,
+                       ARENA_INTERIOR_W_MM=1236, ARENA_INTERIOR_H_MM=723)
     calibration.update(overrides)
     fresh_config(**calibration)
     random.seed(seed)

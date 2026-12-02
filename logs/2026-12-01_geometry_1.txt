@@ -1,0 +1,15 @@
+[pbrun] hub=Platypus
+.\pbrun.cmd : Connected to Platypus (EV3 brick, firmware 4.1.2).
+所在位置 行:1 字符: 154
++ ... \ev3机器人作业\ev3-gh'; .\pbrun.cmd src\calibrate_geometry.py 2>&1 | Tee-O ...
++                        ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (Connected to Pl...irmware 4.1.2).:String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+GEOMETRY CAL
+Battery: 8186 mV
+current WHEEL_DIAMETER_MM = 55.5  AXLE_TRACK_MM = 104.0
+STRAIGHT 1m: RIGHT
+dist 999
+Measure actual A mm. new WHEEL_DIAMETER_MM = 55.5 * A / 1000
+TURN 720: RIGHT

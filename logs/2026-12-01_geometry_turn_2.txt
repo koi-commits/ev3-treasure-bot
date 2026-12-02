@@ -1,0 +1,12 @@
+[pbrun] hub=Platypus
+.\pbrun.cmd : Connected to Platypus (EV3 brick, firmware 4.1.2).
+所在位置 行:1 字符: 154
++ ... e); cd 'D:\ev3机器人作业\ev3-gh'; .\pbrun.cmd src\_turn720.py 2>&1 | Tee-O ...
++                                  ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (Connected to Pl...irmware 4.1.2).:String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+WHEEL_DIAMETER_MM = 54.7  AXLE_TRACK_MM = 104.0
+TURN 720: RIGHT
+angle after: 718.569136
+Measure error e (deg): over -> 720+e, short -> 720-e
