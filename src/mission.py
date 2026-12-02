@@ -1627,14 +1627,6 @@ async def deliver():
     return "fail"
 
 
-async def release():
-    drive.brake()
-    ev3.light.on(Color.GREEN)
-    ev3.speaker.beep(1500, 300)
-    ctx.carrying = False
-    await straight(-config.FINISH_BACK_MM)     # 倒车：V 形推板把物体留在原地
-
-
 # -------------------------------------------------------------------
 # Mission v3：陀螺航向 + 车道扫描 + 触碰捕获
 #   【整段仅离线仿真验证，未上实机】见 docs/mission-v3.md
@@ -2247,7 +2239,8 @@ async def deliver_capture():
         ctx.pressed_n = 0
         await straight(-config.BACKOFF_MM)
         return "retry"
-    await release()
+    if not await grid_release_delivered():
+        return "DELIVERY_UNCONFIRMED (release blocked)"
     # 机器人看不见物体：这是"按计划完成交付"，不是"确认物体落在色标上"
     return "DELIVERED (unverified, check by eye)"
 
@@ -2714,7 +2707,13 @@ def slow_speed(room, top=None):
 def rear_room():
     a = ctx.arena
     if a is None:
-        return 1e9
+        b = getattr(ctx, "boundary", None)
+        if b is None:
+            return 1e9
+        o = ctx.odom
+        return b.clearance(o.x, o.y, wrap180(o.heading + 180.0),
+                           config.GRID_BODY_BACK_MM, config.GRID_BODY_HALF_MM,
+                           known_only=True) + config.GRID_REAR_OVERHANG_MM
     over = config.GRID_REAR_OVERHANG_MM
     return a.clearance(ctx.odom.x, ctx.odom.y, wrap180(ctx.odom.heading + 180.0),
                        config.GRID_BODY_BACK_MM, config.GRID_BODY_HALF_MM,
@@ -2759,13 +2758,36 @@ def grid_wheels_ok(x, y, heading):
 
 def grid_reverse_ok(distance):
     """Check the reverse segment endpoint; wall clearances vary linearly."""
-    if ctx.arena is None:
-        return True
     o = ctx.odom
     x, y = ahead(o.x, o.y, o.heading, -distance)
+    if ctx.arena is None:
+        b = getattr(ctx, "boundary", None)
+        if b is None:
+            return True
+        for lat in (-config.GRID_WHEEL_Y_MM, config.GRID_WHEEL_Y_MM):
+            if boundary_point_margin(b, *ahead(x, y, o.heading, 0.0, lat)) < -config.GRID_WHEEL_OVER_MM:
+                return False
+        for lat in (-config.PLOW_TIP_HALF_MM, config.PLOW_TIP_HALF_MM):
+            now = boundary_point_margin(b, *ahead(o.x, o.y, o.heading, config.PLOW_FRONT_MM, lat))
+            end = boundary_point_margin(b, *ahead(x, y, o.heading, config.PLOW_FRONT_MM, lat))
+            if end < min(-config.GRID_ROT_OVERHANG_MM, now):
+                return False
+        return True
     return (grid_wheels_ok(x, y, o.heading)
             and plow_ok(x, y, o.heading, max(config.GRID_ROT_OVERHANG_MM,
                                             -plow_margin(o.x, o.y, o.heading))))
+
+
+def boundary_point_margin(boundary, x, y):
+    """Smallest clearance from a point to an observed non-grid wall."""
+    margin = 1e9
+    for (u, v), (lo, hi) in zip(boundary.axes, boundary.bounds):
+        q = u * x + v * y
+        if lo is not None:
+            margin = min(margin, q - lo)
+        if hi is not None:
+            margin = min(margin, hi - q)
+    return margin
 
 
 def retreat_from_wall(s):
@@ -3090,12 +3112,17 @@ async def turn_scale_cal(normal):
     turn-scale error x 360 (resolution ~1.3 deg -> ~0.4 %). Applied to the
     odometry (Odometry.set_turn_scale) and to every later rotate()."""
     o = ctx.odom
-    await straight(-config.GRID_TURN_CAL_BACK_MM)
+    await grid_straight(-config.GRID_TURN_CAL_BACK_MM)
+    if not turn_ok(o.heading, 360.0, config.GRID_ROT_OVERHANG_MM):
+        ev("turn cal: swept footprint blocks full turn")
+        return
     raw0 = o.raw
     ctx.white_backoff = None
     await rotate(360.0)
     R = o.raw - raw0
-    await turn_to_exact(normal)
+    if await grid_turn_to(normal) != "ok":
+        ev("turn cal: return heading blocked")
+        return
     m = await square_measure(normal, config.GRID_TURN_CAL_BACK_MM + 80.0)
     if ctx.captured or m["red"] or m["dl"] is None or m["dr"] is None or abs(R) < 300.0:
         ev("turn cal: no measurement")
@@ -3108,13 +3135,6 @@ async def turn_scale_cal(normal):
     ctx.turn_k = k
     ctx.raw_at_fix = o.raw
     ev("turn cal: off {:+.1f} deg after {:.0f} raw -> turn_k {:.4f}".format(delta, R, k))
-
-
-async def turn_to_exact(target):
-    d = wrap180(target - ctx.odom.heading)
-    if abs(d) >= 1.0:
-        ctx.white_backoff = None
-        await rotate(d)
 
 
 def learn_turn_scale(delta):
@@ -3178,27 +3198,37 @@ async def grid_square_known(k, side, at_line, max_fix=None, strict=False):
     delta = square_heading(dl, dr, pose[2], a.axis)
     # Localization squarings each follow one known turn: with a 10 % turn-scale
     # error that alone is 9-10 deg plus the traverse drift, so allow more there.
-    max_fix = config.GRID_LOC_SQUARE_MAX_DEG if ctx.phase.startswith("loc") else config.SQUARE_MAX_FIX_DEG
-    if abs(delta) > max_fix:
+    localizing = ctx.phase.startswith("loc")
+    heading_limit = config.GRID_LOC_SQUARE_MAX_DEG if localizing else config.SQUARE_MAX_FIX_DEG
+    if abs(delta) > heading_limit:
         ev("line square: rejected {:+.1f} deg".format(delta))
         return "none"
-    if strict and a.measured[k][side]:
-        # Review #4 / re-review #5: check BOTH spot hits against the measured
-        # wall before any heading / pose / turn-scale correction or retreat
-        # budget reset: each must lie within GRID_POS_FIX_MAX_MM of it and have
-        # it as the nearest wall (an adjacent line at a corner is rejected).
+    measured = a.measured[k][side]
+    reanchor = measured and not getattr(ctx, "odom_trusted", True)
+    # Preserve the existing 15 mm (35 mm during localization) position cap
+    # for routine squaring. A recovery can use the emergency position limit.
+    position_limit = 35.0 if localizing else 15.0
+    if reanchor:
+        position_limit = config.GRID_EMERGENCY_FIX_MM if max_fix is None else max_fix
+    if measured and (strict or reanchor):
+        # Verify both spot hits before correcting the pose or resetting the
+        # retreat budget. An adjacent line at a corner is rejected.
+        wall_tolerance = position_limit if reanchor else config.GRID_POS_FIX_MAX_MM
         for which, hp in ((0, m["pl"]), (1, m["pr"])):
             p = ahead(hp[0], hp[1], hp[2] + delta, SPOTS[which][0], SPOTS[which][1])
             miss = a.bounds[k][side] - a.coord(k, p[0], p[1])
             near = a.nearest_wall(p[0], p[1])
-            if abs(miss) > config.GRID_POS_FIX_MAX_MM or (near[1], near[2]) != (k, side):
+            if abs(miss) > wall_tolerance or (near[1], near[2]) != (k, side):
                 ev("line square: spot {} inconsistent with wall k{} s{} ({:.0f} mm, nearest k{} s{}), rejected".format(
                     which, k, side, miss, near[1], near[2]))
                 return "none"
-    learn_turn_scale(delta)
+    if reanchor:
+        ctx.raw_at_fix = None
+    else:
+        learn_turn_scale(delta)
     if abs(delta) >= config.SQUARE_MIN_FIX_DEG:
         A = ctx.anchor_pt
-        if A is not None and config.GRID_REANCHOR_ROTATE:
+        if not reanchor and A is not None and config.GRID_REANCHOR_ROTATE:
             # The heading was off by delta over the whole straight run since A
             # (turn error, no gyro): every position integrated since then is
             # rotated by it. Rotate the run back about A (lateral re-anchor).
@@ -3212,9 +3242,10 @@ async def grid_square_known(k, side, at_line, max_fix=None, strict=False):
     ctx.anchor_pt = None
     p = ahead(pose[0], pose[1], pose[2] + delta, SPOTS[later][0], SPOTS[later][1])
     q = a.coord(k, p[0], p[1])
-    if a.measured[k][side]:
-        mf = config.GRID_POS_FIX_MAX_MM if max_fix is None else max_fix
-        shift = clamp(a.bounds[k][side] - q, -mf, mf)
+    if measured:
+        # A single wall corrects the normal coordinate. Trust in the full
+        # pose still requires a fresh frame or evidence along the other axis.
+        shift = clamp(a.bounds[k][side] - q, -position_limit, position_limit)
         u, v = a.axes[k]
         ctx.odom.x += shift * u
         ctx.odom.y += shift * v
@@ -3640,7 +3671,7 @@ async def grid_run_lane(F, G, gs, off, end_side):
                 kk = snap_spot_to_wall(s)
                 if kk is None or kk != F or not retreat_from_wall(s):
                     return "end"       # no evidence for another approach to the line
-                # The estimate said the wall was not there: allow a large fix.
+                # Use the emergency tolerance if the pose is already untrusted.
                 r = await grid_square_known(F, end_side, True, config.GRID_EMERGENCY_FIX_MM)
                 return "capture" if r == "capture" else "end"
         else:
@@ -3744,17 +3775,19 @@ async def grid_reanchor_after_block():
 
 async def line_on_wall(k, side):
     """A spot sees a line now, and every spot on a line maps onto wall (k, side)
-    within GRID_RETRY_WALL_TOL_MM (and that wall is the nearest one)."""
+    within the applicable retry tolerance (and it is the nearest wall)."""
     a = ctx.arena
     s = await tick()
     o = ctx.odom
+    tol = (config.GRID_RETRY_WALL_TOL_MM if getattr(ctx, "odom_trusted", True)
+           else config.GRID_EMERGENCY_FIX_MM)
     seen = False
     for which, spot in sensor_samples(s):
         if not is_boundary_left(spot):
             continue
         p = ahead(o.x, o.y, o.heading, SPOTS[which][0], SPOTS[which][1])
         d, kk, ss = a.nearest_wall(p[0], p[1])
-        if (kk, ss) != (k, side) or abs(a.offset(k, side, p[0], p[1])) > config.GRID_RETRY_WALL_TOL_MM:
+        if (kk, ss) != (k, side) or abs(d) > tol:
             return False
         seen = True
     return seen
@@ -4140,11 +4173,14 @@ def release_clearance():
 
 
 async def grid_release_delivered():
-    """Review #5: leave a delivered tyre with the guarded grid reverse (rear
-    clearance, footprint, blind-retreat limit) instead of a fixed straight(),
-    and check that the retreat cleared the plow from the tyre. Returns True
-    when it did; False = braked short (caller must not manoeuvre on)."""
+    """Leave a delivered tyre with a guarded reverse and verify plow clearance."""
     drive.brake()
+    if not getattr(ctx, "grid", True):
+        b = ctx.boundary
+        if not ctx.odom_trusted or b is None or not any(
+                wall is not None for pair in b.bounds for wall in pair):
+            ev("release: no trusted wall map, stop")
+            return False
     ev3.light.on(Color.GREEN)
     ev3.speaker.beep(1500, 300)
     moved = await grid_release(config.FINISH_BACK_MM)
@@ -4948,7 +4984,8 @@ async def run_mode(mode):
                 await turn_for_next_leg()
                 continue
             if how != "fail":
-                await release()
+                if not await grid_release_delivered():
+                    return "DELIVERY_UNCONFIRMED (release blocked)"
                 # 机器人无法看到物体：这是"按计划完成交付"，不是"确认物体在色标上"
                 return "DELIVERED via " + how + " (unverified)"
             ctx.carrying = False
