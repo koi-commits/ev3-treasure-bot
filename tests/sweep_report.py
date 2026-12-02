@@ -111,6 +111,7 @@ def run_one(args, arena=LAB_ARENA, lab_calibration=True):
     odo_scale = args[5] if len(args) > 5 else ODO_SCALE
     paper = args[7] if len(args) > 7 else "wall"
     ablation = args[8] if len(args) > 8 else None
+    use_profile = len(args) > 9 and args[9]
     import evaluate as E
     from diagnostics_v3 import Diagnostics
     from harness import press_right, run_script
@@ -156,7 +157,12 @@ def run_one(args, arena=LAB_ARENA, lab_calibration=True):
             c.update(GRID_TURN_RETREAT_MM=240.0, GRID_BLIND_RETREAT_MM=float("inf"))
         # Item e is an identity in full grid mode, which never uses the
         # edge follower's right guard. Guard invalidation remains enabled.
+    elif use_profile:
+        c.update(LAB_PROFILE=_cfg.LAB_PROFILE, SENSE_MODE=_cfg.SENSE_MODE,
+                 GRID_REPLAN_BLOCKED_LANES=_cfg.GRID_REPLAN_BLOCKED_LANES,
+                 GRID_PASSES=_cfg.GRID_PASSES, ARENA_DIAG_MM=_cfg.ARENA_DIAG_MM)
     elif lab_calibration:
+        # Historical direct-call regression fixtures.
         c["SENSE_MODE"] = "dual"
     else:
         # Keep pre-lab behavior for regression fixtures whose exact trajectories
@@ -384,7 +390,7 @@ def main():
         os.makedirs(a.logs, exist_ok=True)
     places = a.placements.split(",")
     ablation = "" if a.ablation == "baseline" else a.ablation
-    jobs = [(s, p, ov, a.logs, a.slip, a.odo_scale, a.geom, a.paper, ablation) for p in places
+    jobs = [(s, p, ov, a.logs, a.slip, a.odo_scale, a.geom, a.paper, ablation, True) for p in places
             for s in range(a.offset, a.offset + a.seeds)]
     if a.jobs > 1:
         with Pool(a.jobs) as pool:

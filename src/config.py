@@ -546,7 +546,33 @@ GRID_MARKER_FIRST = False      # Search for paper before seating the tyre in ful
 
 GRID_TURN_RETREAT_MM = 120.0    # Total retreat while seeking clearance for one localized turn.
 GRID_BLIND_RETREAT_MM = 160.0   # Net reverse travel allowed without a new line anchor, mm.
-GRID_TURN_BIAS_COMPENSATION_DEG = 0.0  # Clockwise yaw expected per in-place turn.
+TURN_BIAS_DEG = 1.35             # Magnitude per turn, in degrees.
+TURN_BIAS_DIR = "cw"            # Provisional. Measure the residual with probe_turn_bias.py.
 GRID_REPLAN_BLOCKED_LANES = False     # Trial: retry from a line and keep searching for the paper.
 GRID_FORWARD_TURN_CLEARANCE = False  # Try a sensor-guarded forward step before a blocked turn.
 GRID_INBOARD_LANE_ENTRY = False      # Retry a blocked lateral entry from an inset waypoint.
+
+
+LAB_PROFILE = "lab1203"
+
+if LAB_PROFILE == "lab1203":
+    SENSE_MODE = "rgb"
+    GRID_REPLAN_BLOCKED_LANES = True
+    GRID_PASSES = 4
+    TURN_RATE = 90
+    TURN_ACCEL = 200
+elif LAB_PROFILE != "legacy":
+    raise ValueError("Unknown LAB_PROFILE")
+
+
+def turn_bias_compensation():
+    """Signed yaw offset in DriveBase coordinates, where clockwise is positive."""
+    if TURN_BIAS_DIR not in ("cw", "ccw") or TURN_BIAS_DEG < 0:
+        raise ValueError("Set TURN_BIAS_DIR to cw or ccw and TURN_BIAS_DEG to a magnitude")
+    if LAB_PROFILE != "lab1203":
+        return 0.0
+    return TURN_BIAS_DEG if TURN_BIAS_DIR == "cw" else -TURN_BIAS_DEG
+
+
+# Derived from the profile and the two settings above.
+GRID_TURN_BIAS_COMPENSATION_DEG = turn_bias_compensation()

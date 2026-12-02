@@ -75,9 +75,15 @@ class TestConfigGeometry(unittest.TestCase):
                      "USE_BOUNCE_SEARCH", "USE_SELF_CAL"):
             self.assertFalse(getattr(self.cfg, name), name + " must default False")
 
-    def test_sense_mode_default_is_reflection(self):
-        """换底盘后 SIGNATURES 失效，bring-up 默认必须是 reflection（rgb 要等重新标定）。"""
-        self.assertEqual(self.cfg.SENSE_MODE, "reflection")
+    def test_lab_profile_defaults(self):
+        self.assertEqual(self.cfg.LAB_PROFILE, "lab1203")
+        self.assertEqual(self.cfg.SENSE_MODE, "rgb")
+        self.assertEqual((self.cfg.TURN_RATE, self.cfg.TURN_ACCEL), (90, 200))
+        self.assertEqual(self.cfg.GRID_PASSES, 4)
+        self.assertTrue(self.cfg.GRID_REPLAN_BLOCKED_LANES)
+        self.assertAlmostEqual(self.cfg.GRID_TURN_BIAS_COMPENSATION_DEG, 1.35)
+        reversed_cfg = harness.fresh_config(TURN_BIAS_DIR="ccw")
+        self.assertAlmostEqual(reversed_cfg.GRID_TURN_BIAS_COMPENSATION_DEG, -1.35)
 
     def test_marker_min_hits_is_sane(self):
         self.assertGreaterEqual(int(self.cfg.MARKER_MIN_HITS), 2)

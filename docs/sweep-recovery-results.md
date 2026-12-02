@@ -141,7 +141,7 @@ These prospective cohorts use the printed paper and the measured lab dimensions.
 
 The waypoint experiment recalculates bearing and distance if a clearance retreat moved the axle. Widening which white hits could directly correct the map led to robot exits in the screening runs. The guarded trials below retain the stop for a fresh white hit that cannot be associated safely with a measured wall.
 
-Reproduce the bias-only trial with `python tests/sweep_report.py 'SENSE_MODE="rgb"' GRID_TURN_BIAS_COMPENSATION_DEG=1.35`. Add `GRID_REPLAN_BLOCKED_LANES=True GRID_PASSES=4` for the guarded lane retry. The waypoint variant was evaluated in a simulator checkout. The two exposed trial options are off by default. Each trial used the same 300 random-noise scenarios. The held-out seeds were reused for matched comparisons across trials. The fixed-scale table above applies to the default.
+At archived commit `6d83146`, reproduce the bias-only trial with `python tests/sweep_report.py 'SENSE_MODE="rgb"' GRID_TURN_BIAS_COMPENSATION_DEG=1.35`. Add `GRID_REPLAN_BLOCKED_LANES=True GRID_PASSES=4` for the guarded lane retry. The waypoint variant was evaluated in a simulator checkout. The two exposed trial options are off by default. Each trial used the same 300 random-noise scenarios. The held-out seeds were reused for matched comparisons across trials. The fixed-scale table above applies to the default.
 
 | Trial | Seed set | Strict deliveries | Never touched | Other | Tyre out | Robot out |
 |---|---|---:|---:|---:|---:|---:|

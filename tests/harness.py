@@ -32,6 +32,8 @@ def fresh_config(**overrides):
         if not hasattr(cfg, k):
             raise AttributeError("config has no " + k)
         setattr(cfg, k, v)
+    if "GRID_TURN_BIAS_COMPENSATION_DEG" not in overrides:
+        cfg.GRID_TURN_BIAS_COMPENSATION_DEG = cfg.turn_bias_compensation()
     return cfg
 
 
@@ -45,10 +47,12 @@ def run_script(name, sim, seed=0, quiet=True, allow_timeout=False, **overrides):
     返回 (stdout 文本, sim)。"""
     import sim as simmod
     simmod.SIM_HOLDER.sim = sim
-    # Pin the older measured arena and plow for existing desktop fixtures.
+    # Existing desktop fixtures use the geometry and route from before lab1203.
     calibration = dict(BLACK_REFLECTION=simmod.FLOOR["refl"], WHITE_REFLECTION=simmod.WHITE["refl"],
+                       LAB_PROFILE="legacy", GRID_REPLAN_BLOCKED_LANES=False, GRID_PASSES=2,
                        OBJ_LEAD_MM=100, PLOW_FRONT_MM=143, ARENA_DIAG_MM=1580,
-                       ARENA_INTERIOR_W_MM=1236, ARENA_INTERIOR_H_MM=723)
+                       ARENA_INTERIOR_W_MM=1236, ARENA_INTERIOR_H_MM=723,
+                       SENSE_MODE="reflection")
     calibration.update(overrides)
     fresh_config(**calibration)
     random.seed(seed)
