@@ -586,3 +586,4 @@ SETTLE_MIN_PROGRESS = 1.0      # _settle(): mm + raw deg per STALL_MS window bel
 ARM_REFUSED_HOLD_MS = 30000    # mission.py: keep the "ARM REFUSED" reasons on screen this long
 GRID_RETRY_APPROACH_TOL_MM = 10.0  # blocked-lane re-anchor: approach counts as complete within this
 GRID_RETRY_WALL_TOL_MM = 60.0      # ... or a spot's line must lie this close to the intended wall
+BACKOFF_TOL_MM = 3.0          # rotate(): white-line backoff must reach the required distance within this

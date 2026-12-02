@@ -683,11 +683,17 @@ async def _settle(timeout_ms):
 
 
 async def straight(mm):
+    """Fixed-distance move. Returns True when it finished. The white-line
+    backoff is credited with the MEASURED travel, never the commanded one."""
     await odom_update()
+    d0 = drive.distance()
     drive.straight(mm, wait=False)
     ok = await _settle(2000 + abs(mm) * 25)
     if ctx.white_backoff is not None:
-        ctx.white_backoff = max(0.0, ctx.white_backoff - mm)
+        moved = drive.distance() - d0
+        if ok and abs(moved - mm) <= config.BACKOFF_TOL_MM:
+            moved = mm          # finished: encoder rounding is not a shortfall
+        ctx.white_backoff = max(0.0, ctx.white_backoff - moved)
     return ok
 
 
@@ -701,7 +707,16 @@ async def rotate(deg):
     if ctx.v3 and ctx.white_backoff is not None:
         required = config.AXLE_TRACK_MM / 2 + 30
         if ctx.white_backoff < required:
-            await straight(-(required - ctx.white_backoff))
+            ok = await straight(-(required - ctx.white_backoff))
+            if not ok or ctx.white_backoff < required - config.BACKOFF_TOL_MM:
+                # Re-review #1: the robot is still beside the line. Do not turn
+                # and keep the backoff state; the caller re-plans or aborts.
+                drive.brake()
+                ctx.turn_fails += 1
+                ev("turn refused: backoff {:.0f} of {:.0f} mm".format(ctx.white_backoff, required))
+                if ctx.turn_fails >= config.TURN_FAIL_LIMIT:
+                    raise Abort("turn failed {} times".format(ctx.turn_fails))
+                raise TurnFailed()
         ctx.white_backoff = None
     await odom_update()
     # Command raw encoder degrees so that the believed (scaled) heading turns by deg.

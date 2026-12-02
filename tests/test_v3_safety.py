@@ -113,7 +113,10 @@ class ControllerSafetyTests(unittest.TestCase):
     def test_turn_makes_up_insufficient_white_backoff(self):
         events = []
         async def straight(mm):
+            # A completed reverse, credited like the real straight() does.
             events.append(("back", mm))
+            ctx.white_backoff -= mm
+            return True
         async def noop(*args):
             pass
         ctx = NS(carrying=False, v3=True, white_backoff=30, odom=NS(raw=0.0, k=1.0), turn_fails=0)
@@ -121,9 +124,10 @@ class ControllerSafetyTests(unittest.TestCase):
             ctx.odom.raw += 90.0
             return True
         env = mission_functions("rotate", ctx=ctx,
-            config=NS(AXLE_TRACK_MM=104, TURN_RATE=90, TURN_ACCEL=200, TURN_VERIFY_TOL_DEG=4.0),
+            config=NS(AXLE_TRACK_MM=104, TURN_RATE=90, TURN_ACCEL=200, TURN_VERIFY_TOL_DEG=4.0,
+                      BACKOFF_TOL_MM=3.0),
             straight=straight, odom_update=noop,
-            _settle=settle, drive=NS(turn=lambda d,wait: events.append(("turn",d)),
+            _settle=settle, drive=NS(turn=lambda d,wait: events.append(("turn",d)), brake=lambda: None,
                                   settings=lambda **kw: events.append(("settings", kw))))
         asyncio.run(env["rotate"](90))
         self.assertEqual(events, [("back", -52), ("settings", {"turn_rate": 90, "turn_acceleration": 200}),

@@ -456,3 +456,61 @@ class GuardedReleaseTests(unittest.TestCase):
         self.assertIn("result: DELIVERY_UNCONFIRMED (release blocked)", out)
         self.assertLess(path_after(trace, t + 50), 40.0)
         self.assertFalse(s.robot_out)
+
+
+# ================================================================== re-review of 6e3c641
+# ------------------------------------------------------------------ R1
+class BackoffBeforeTurnTests(unittest.TestCase):
+    """Re-review #1: straight() credited the full commanded backoff even when it
+    stopped short, and rotate() ignored its result, cleared the backoff state
+    and turned with the plow still beside the line."""
+
+    def env(self, settle_ok, travel):
+        events = []
+        state = NS(d=0.0)
+        ctx = NS(carrying=False, v3=True, white_backoff=30.0, grid=False,
+                 odom=NS(raw=0.0, k=1.0), turn_fails=0)
+
+        async def odom_update():
+            pass
+
+        async def _settle(timeout_ms):
+            if events and events[-1][0] == "straight":
+                state.d -= travel          # reverse: distance decreases
+            return settle_ok
+
+        drive = NS(straight=lambda mm, wait: events.append(("straight", mm)),
+                   turn=lambda d, wait: events.append(("turn", d)),
+                   settings=lambda **kw: None, distance=lambda: state.d,
+                   brake=lambda: events.append(("brake",)))
+        cfg = NS(AXLE_TRACK_MM=104, TURN_RATE=90, TURN_ACCEL=200, TURN_VERIFY_TOL_DEG=4.0,
+                 BACKOFF_TOL_MM=3.0, TURN_FAIL_LIMIT=3, GRID_TURN_BIAS_COMPENSATION_DEG=0.0)
+        env = mission_functions("straight", "rotate", ctx=ctx, config=cfg, drive=drive,
+                                odom_update=odom_update, _settle=_settle,
+                                ev=lambda *a: events.append(("ev",) + a))
+        env.update(TurnFailed=type("TurnFailed", (Exception,), {}),
+                   Abort=type("Abort", (Exception,), {}))
+        return env, ctx, events
+
+    def test_jammed_backoff_refuses_the_turn(self):
+        env, ctx, events = self.env(settle_ok=False, travel=10.0)
+        with self.assertRaises(env["TurnFailed"]):
+            asyncio.run(env["rotate"](90.0))
+        self.assertFalse([e for e in events if e[0] == "turn"])
+        self.assertAlmostEqual(ctx.white_backoff, 40.0)     # measured, not the 52 mm commanded
+
+    def test_short_backoff_reported_done_refuses_the_turn(self):
+        env, ctx, events = self.env(settle_ok=True, travel=12.0)
+        with self.assertRaises(env["TurnFailed"]):
+            asyncio.run(env["rotate"](90.0))
+        self.assertFalse([e for e in events if e[0] == "turn"])
+        self.assertIsNotNone(ctx.white_backoff)
+
+    def test_complete_backoff_turns(self):
+        env, ctx, events = self.env(settle_ok=True, travel=52.0)
+        try:
+            asyncio.run(env["rotate"](90.0))
+        except env["TurnFailed"]:
+            pass                       # the fake turn itself makes no encoder progress
+        self.assertIn(("turn", 90.0), events)
+        self.assertIsNone(ctx.white_backoff)
