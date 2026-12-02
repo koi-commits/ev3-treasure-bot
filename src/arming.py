@@ -3,12 +3,13 @@ arming.py — mission arming gate (2026-12-02 review #1).
 
 mission.py refuses to show the RIGHT start prompt unless:
   * S3 (left colour), S4 (right colour) and S1 (touch) are present and readable,
-    and S1 is not already pressed;
+    S1 is not already pressed and USE_TOUCH is on (checked before the prompt and
+    again right after the RIGHT release);
   * the colour calibration for the active SENSE_MODE is verified for BOTH spots:
       rgb / dual : COLOR_CONFIRMED, per-side RGB_EDGE_BRIGHT and SIGNATURES
                    (RIGHT_* filled, not defaulted to the left side), floor / white /
                    finish present, threshold between floor and white brightness,
-                   and not the invalidated pre-rebuild values;
+                   and RGB_CAL_REV / RIGHT_RGB_CAL_REV equal to HARDWARE_REV;
       reflection / dual : both sides' black/white reflections with contrast.
 
 Every failed check is returned as a short line (printed on the EV3 screen and in the log).
@@ -16,10 +17,6 @@ Every failed check is returned as a short line (printed on the EV3 screen and in
 
 from common import aread
 
-# Old-chassis signature means (2026-11-10), invalidated by the 2026-11-17 rebuild.
-# A config that still carries them was never re-calibrated.
-STALE_FLOOR_MEAN = (4.8, 5.9, 5.2, 5.3, 29.7, 37.5)
-STALE_WHITE_MEAN = (57.3, 51.1, 34.7, 47.7, 40.1, 35.8)
 MIN_REFLECTION_CONTRAST = 8.0
 
 
@@ -33,11 +30,13 @@ def _mean(sig, name):
     return mean
 
 
-def _rgb_side(cfg, tag, thr, sig):
+def _rgb_side(cfg, tag, thr, sig, rev):
     problems = []
     if thr is None:
         problems.append(tag + " RGB threshold missing")
     if sig is None:
+        if rev != cfg.HARDWARE_REV:
+            problems.append(tag + " RGB CAL_REV not " + str(cfg.HARDWARE_REV))
         problems.append(tag + " signatures missing")
         return problems
     means = {}
@@ -49,8 +48,10 @@ def _rgb_side(cfg, tag, thr, sig):
     if thr is not None and floor is not None and white is not None:
         if not floor[3] < thr < white[3]:
             problems.append(tag + " threshold not between floor/white")
-    if tuple(floor or ()) == STALE_FLOOR_MEAN or tuple(white or ()) == STALE_WHITE_MEAN:
-        problems.append(tag + " RGB calib stale (pre-rebuild)")
+    if rev != cfg.HARDWARE_REV:
+        # Re-review #3: staleness is an explicit revision written by the
+        # calibration scripts, not a match against historical values.
+        problems.append(tag + " RGB CAL_REV not " + str(cfg.HARDWARE_REV))
     return problems
 
 
@@ -65,8 +66,9 @@ def calibration_problems(cfg):
     if not cfg.USE_RIGHT_SENSOR:
         problems.append("USE_RIGHT_SENSOR is False")
     if mode in ("rgb", "dual"):
-        problems += _rgb_side(cfg, "S3", cfg.RGB_EDGE_BRIGHT, cfg.SIGNATURES)
-        problems += _rgb_side(cfg, "S4", cfg.RIGHT_RGB_EDGE_BRIGHT, cfg.RIGHT_SIGNATURES)
+        problems += _rgb_side(cfg, "S3", cfg.RGB_EDGE_BRIGHT, cfg.SIGNATURES, cfg.RGB_CAL_REV)
+        problems += _rgb_side(cfg, "S4", cfg.RIGHT_RGB_EDGE_BRIGHT, cfg.RIGHT_SIGNATURES,
+                              cfg.RIGHT_RGB_CAL_REV)
     if mode in ("reflection", "dual"):
         for tag, black, white in (("S3", cfg.BLACK_REFLECTION, cfg.WHITE_REFLECTION),
                                   ("S4", cfg.RIGHT_BLACK_REFLECTION, cfg.RIGHT_WHITE_REFLECTION)):
@@ -100,6 +102,8 @@ async def sensor_problems(cfg, color, color_right, touch, read_colour=True):
         problems.append("S4 colour sensor missing")
     elif read_colour and not await _readable(color_right, cfg.SENSE_MODE):
         problems.append("S4 colour sensor not readable")
+    if not cfg.USE_TOUCH:
+        problems.append("USE_TOUCH is False")
     if touch is None:
         problems.append("S1 touch sensor missing")
     else:

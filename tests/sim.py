@@ -72,7 +72,7 @@ class Value:
 
     def __await__(self):
         cost = SIM_HOLDER.sim.read_cost_ms
-        if cost and SIM_HOLDER.sim.t > 0:   # pre-start (arming) reads take no sim time
+        if cost and not SIM_HOLDER.sim.free_read():   # pre-start (arming) reads take no sim time
             yield ("sleep", cost)
         return self.fn()
 
@@ -256,6 +256,13 @@ class Sim:
         # in-place turns / reverse motion are jammed (no motion, motors stalled).
         self.jam_turns = None
         self.jam_reverse = None
+        self.touch_forced = None        # (t_from, t_to): touch reads pressed
+        self.right_unplug_at = None     # from this time S4 reads raise OSError
+        # harness sets this for mission.py: sensor reads before drive.reset() (the
+        # arming checks) take no sim time and no noise, so they do not shift the
+        # noise stream of every pinned trajectory. cmd_reset() ends it.
+        self.free_reads_until_reset = False
+        self.reset_done = False
         SIM_HOLDER.sim = self
 
     # ---------------------------------------------------------- surface
@@ -305,13 +312,18 @@ class Sim:
             refl = black + (refl - FLOOR["refl"]) * (white - black) / (WHITE["refl"] - FLOOR["refl"])
         return refl, [c / n for c in rgb]
 
+    def free_read(self):
+        return self.t == 0 or (self.free_reads_until_reset and not self.reset_done)
+
     def read_sensor(self, kind, which=0):
         self.reads += 1
         if which == 1 and self.right_sensor is None:
             raise OSError("no right color sensor in this sim")
+        if which == 1 and self.right_unplug_at is not None and self.t >= self.right_unplug_at:
+            raise OSError("S4 unplugged (fault injection)")
         refl, rgb = self._spot(which)
         g = self.rng.gauss
-        if self.t == 0:
+        if self.free_read():
             # Pre-start reads (mission.py arming check) are noise-free so they do
             # not shift the noise stream of every pinned trajectory.
             g = lambda mu, sd: mu
@@ -360,6 +372,7 @@ class Sim:
         return self.man is None
 
     def cmd_reset(self, d=0, a=0):
+        self.reset_done = True
         self.cmd_stop("hold")
         self.v = self.w = 0.0
         self.dist_acc, self.ang_acc = d / self.ds, a / self.ts

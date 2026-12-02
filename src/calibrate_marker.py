@@ -100,6 +100,7 @@ async def main():
             if right and line.startswith(("RGB_EDGE_BRIGHT", "SIGNATURES")):
                 line = "RIGHT_" + line
             print(line)
+        print('{}RGB_CAL_REV = "{}"'.format("RIGHT_" if right else "", config.HARDWARE_REV))
     print("----")
     ev3.screen.clear()
     log(ev3, "PASS" if rep["ok"] else "FAIL")

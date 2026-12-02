@@ -66,6 +66,8 @@ async def calibrate_rgb():
         print(side, "floor", samples["floor"], "white", samples["white"])
         if report["ok"]:
             print("{} = {:.1f}".format(key, report["rgb_edge_bright"]))
+            rev = "RIGHT_RGB_CAL_REV" if key.startswith("RIGHT_") else "RGB_CAL_REV"
+            print('{} = "{}"'.format(rev, config.HARDWARE_REV))
         else:
             print(report["problems"])
             passed = False

@@ -157,7 +157,8 @@ class FailedTurnTests(unittest.TestCase):
 
 # ------------------------------------------------------------------ #1
 REPO_COLOUR_KEYS = ("LAB_PROFILE", "SENSE_MODE", "COLOR_CONFIRMED", "RGB_EDGE_BRIGHT",
-                    "RIGHT_RGB_EDGE_BRIGHT", "SIGNATURES", "RIGHT_SIGNATURES")
+                    "RIGHT_RGB_EDGE_BRIGHT", "SIGNATURES", "RIGHT_SIGNATURES",
+                    "HARDWARE_REV", "RGB_CAL_REV", "RIGHT_RGB_CAL_REV")
 
 
 def repo_colour_config():
@@ -190,7 +191,7 @@ class ArmingGateTests(unittest.TestCase):
                         RIGHT_BLACK_REFLECTION=4.3, RIGHT_WHITE_REFLECTION=78.5))
         problems = arming.calibration_problems(cfg)
         self.assertIn("COLOR_CONFIRMED is False", problems)
-        self.assertIn("S3 RGB calib stale (pre-rebuild)", problems)
+        self.assertIn("S3 RGB CAL_REV not " + repo["HARDWARE_REV"], problems)
         self.assertIn("S4 RGB threshold missing", problems)
         self.assertIn("S4 signatures missing", problems)
 
@@ -233,7 +234,7 @@ class ArmingGateTests(unittest.TestCase):
             def pressed(self):
                 raise OSError("no device")
 
-        cfg = NS(SENSE_MODE="rgb")
+        cfg = NS(SENSE_MODE="rgb", USE_TOUCH=True)
         self.assertEqual(asyncio.run(arming.sensor_problems(cfg, Colour(), Colour(), None)),
                          ["S1 touch sensor missing"])
         self.assertEqual(asyncio.run(arming.sensor_problems(cfg, Colour(), Colour(), Broken())),
@@ -558,3 +559,76 @@ class SettleRaceTests(unittest.TestCase):
         ok, events = self.run_settle(finish_at=1e9, progress=0.0)
         self.assertFalse(ok)
         self.assertIn(("move no progress",), events)
+
+
+# ------------------------------------------------------------------ R3
+OLD_FLOOR = (4.8, 5.9, 5.2, 5.3, 29.7, 37.5)     # the 2026-11-10 floor mean (old chassis)
+
+
+class CalibrationRevisionTests(unittest.TestCase):
+    """Re-review #3: a fresh calibration whose rounded floor or white mean
+    matched the historical tuple was refused as stale; the sensor check ran
+    only before the RIGHT wait, so S1 / S4 could change during staging."""
+
+    def run_mission(self, sim, **overrides):
+        c = E.rgb_cfg(MISSION_MODE="full")
+        c.update(overrides)
+        return run_script("mission", sim, allow_timeout=True, **c)
+
+    def stationary(self, s):
+        self.assertAlmostEqual(s.dist_acc, 0, places=3)
+        self.assertAlmostEqual(s.ang_acc, 0, places=3)
+
+    def sigs_with_old_floor(self):
+        import evaluate
+        from sim import FLOOR, WHITE, RED_MARK
+        sigs = {"floor": evaluate.sig(FLOOR), "white": evaluate.sig(WHITE),
+                "finish": evaluate.sig(RED_MARK)}
+        sigs["floor"] = dict(sigs["floor"], mean=OLD_FLOOR)
+        return sigs
+
+    def test_fresh_calibration_equal_to_old_values_arms(self):
+        import arming
+        import harness
+        cfg = harness.fresh_config(SENSE_MODE="rgb", COLOR_CONFIRMED=True)
+        sigs = self.sigs_with_old_floor()
+        cfg.SIGNATURES = cfg.RIGHT_SIGNATURES = sigs
+        cfg.RGB_EDGE_BRIGHT = cfg.RIGHT_RGB_EDGE_BRIGHT = 14.0
+        cfg.RGB_CAL_REV = cfg.RIGHT_RGB_CAL_REV = cfg.HARDWARE_REV
+        self.assertEqual(arming.calibration_problems(cfg), [])
+
+    def test_old_revision_is_refused(self):
+        s = Sim(start=(500, 400, 0), buttons=press_right(), max_ms=40000)
+        out, s = self.run_mission(s, RIGHT_RGB_CAL_REV="v2-2026-11-10")
+        self.assertIn("ARM REFUSED", out)
+        self.assertIn("S4 RGB CAL_REV not", out)
+        self.stationary(s)
+
+    def test_calibration_scripts_print_the_revision(self):
+        import pathlib
+        src = pathlib.Path(__file__).resolve().parents[1] / "src"
+        for name in ("calibrate.py", "calibrate_marker.py"):
+            self.assertIn("HARDWARE_REV", (src / name).read_text(encoding="utf-8"), name)
+
+    def test_touch_pressed_during_staging_is_refused_after_right(self):
+        # S1 goes down after the prompt check and stays down through the RIGHT release.
+        s = Sim(start=(500, 400, 0), buttons=press_right(), max_ms=40000)
+        s.touch_forced = (50, 1e9)
+        out, s = self.run_mission(s)
+        self.assertIn("RIGHT to start", out)
+        self.assertIn("S1 pressed at start (stuck/tyre)", out)
+        self.stationary(s)
+
+    def test_s4_unplugged_during_staging_is_refused_after_right(self):
+        s = Sim(start=(500, 400, 0), buttons=press_right(), max_ms=40000)
+        s.right_unplug_at = 50
+        out, s = self.run_mission(s)
+        self.assertIn("RIGHT to start", out)
+        self.assertIn("S4 colour sensor not readable", out)
+        self.stationary(s)
+
+    def test_touch_disabled_is_refused(self):
+        s = Sim(start=(500, 400, 0), buttons=press_right(), max_ms=40000)
+        out, s = self.run_mission(s, USE_TOUCH=False)
+        self.assertIn("USE_TOUCH is False", out)
+        self.stationary(s)

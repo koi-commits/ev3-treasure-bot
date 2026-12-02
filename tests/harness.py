@@ -47,6 +47,8 @@ def run_script(name, sim, seed=0, quiet=True, allow_timeout=False, **overrides):
     返回 (stdout 文本, sim)。"""
     import sim as simmod
     simmod.SIM_HOLDER.sim = sim
+    if name == "mission":
+        sim.free_reads_until_reset = True     # arming checks: see Sim.free_read()
     # Existing desktop fixtures use the geometry and route from before lab1203.
     calibration = dict(BLACK_REFLECTION=simmod.FLOOR["refl"], WHITE_REFLECTION=simmod.WHITE["refl"],
                        LAB_PROFILE="legacy", GRID_REPLAN_BLOCKED_LANES=False, GRID_PASSES=2,
@@ -62,6 +64,10 @@ def run_script(name, sim, seed=0, quiet=True, allow_timeout=False, **overrides):
         cfg.RIGHT_SIGNATURES = cfg.SIGNATURES
     if "RIGHT_RGB_EDGE_BRIGHT" not in calibration:
         cfg.RIGHT_RGB_EDGE_BRIGHT = cfg.RGB_EDGE_BRIGHT
+    # The sim calibration is current for the sim hardware.
+    for key in ("RGB_CAL_REV", "RIGHT_RGB_CAL_REV"):
+        if key not in calibration:
+            setattr(cfg, key, cfg.HARDWARE_REV)
     random.seed(seed)
     buf = io.StringIO()
     with contextlib.redirect_stdout(buf):

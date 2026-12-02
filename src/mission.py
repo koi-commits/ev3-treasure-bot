@@ -4968,6 +4968,10 @@ async def main():
         return
     # Review #6: a RIGHT already held at the prompt must be released and pressed again.
     await wait_for_motion(ev3, "RIGHT to start")
+    # Re-review #3: S1 / S3 / S4 can change while the robot is staged. Same
+    # SENSE_MODE reads as before the prompt, so no colour mode switch.
+    if await refuse_arming(await sensor_problems(config, color, color_right, touch)):
+        return
     ev3.light.on(Color.GREEN)
     ctx = Ctx(sense)
     # v3 的三个模式用陀螺航向 + 触碰捕获；edge_to_finish / survey / calib 是已实机验证的

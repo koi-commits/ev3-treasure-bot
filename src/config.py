@@ -587,3 +587,11 @@ ARM_REFUSED_HOLD_MS = 30000    # mission.py: keep the "ARM REFUSED" reasons on s
 GRID_RETRY_APPROACH_TOL_MM = 10.0  # blocked-lane re-anchor: approach counts as complete within this
 GRID_RETRY_WALL_TOL_MM = 60.0      # ... or a spot's line must lie this close to the intended wall
 BACKOFF_TOL_MM = 3.0          # rotate(): white-line backoff must reach the required distance within this
+
+# ---- Calibration revision (re-review #3, 2026-12-02) ----
+# Bump HARDWARE_REV whenever the colour sensors are re-mounted or the chassis changes.
+# calibrate.py / calibrate_marker.py print RGB_CAL_REV / RIGHT_RGB_CAL_REV = HARDWARE_REV
+# next to the values to paste; mission.py arms only when both equal HARDWARE_REV.
+HARDWARE_REV = "v3-2026-11-17"
+RGB_CAL_REV = None             # S3 (left) RGB calibration revision, pasted from calibrate*.py
+RIGHT_RGB_CAL_REV = None       # S4 (right) RGB calibration revision, pasted from calibrate*.py

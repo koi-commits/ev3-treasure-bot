@@ -24,16 +24,18 @@ Run these commands from the repository root in PowerShell. Keep the robot attend
 | Message | Fix |
 |---|---|
 | `COLOR_CONFIRMED is False` | Set it to `True` in `src/config.py` only after both spots PASS in step 6. |
-| `S3 RGB calib stale (pre-rebuild)` | `SIGNATURES` still has the 2026-11-10 values. Paste the left results from step 6. |
+| `S3 RGB CAL_REV not v3-2026-11-17` / `S4 …` | That side was not calibrated on the current hardware. Steps 5 and 6 now print `RGB_CAL_REV = "…"` (left) and `RIGHT_RGB_CAL_REV = "…"` (right) next to the values. Paste those lines too. If the sensors are re-mounted, bump `HARDWARE_REV` in `src/config.py` and recalibrate both sides. |
 | `S4 RGB threshold missing` / `S4 signatures missing` | Paste `RIGHT_RGB_EDGE_BRIGHT` and `RIGHT_SIGNATURES` from the `CALIBRATION_SPOT = "right"` run. The right spot no longer borrows the left values. |
 | `S3/S4 signature bad: floor/white/finish` | A surface is missing from the pasted signatures. Re-run `calibrate_marker.py` for that spot. |
 | `S3/S4 threshold not between floor/white` | The threshold and signatures come from different runs. Paste both from the same run. |
 | `S3/S4 colour sensor missing` / `not readable` | Check the cable and port. |
 | `S1 touch sensor missing` / `not readable` | Check the touch cable on S1. |
 | `S1 pressed at start (stuck/tyre)` | Clear the plow and check that the touch sensor springs back. |
-| `USE_RIGHT_SENSOR is False` | Set it back to `True`. |
+| `USE_RIGHT_SENSOR is False` / `USE_TOUCH is False` | Set it back to `True`. |
 
-With the committed `src/config.py`, the gate refuses with `COLOR_CONFIRMED is False`, `S3 RGB calib stale`, `S4 RGB threshold missing`, and `S4 signatures missing`. Steps 5 and 6 must be completed first.
+With the committed `src/config.py`, the gate refuses with `COLOR_CONFIRMED is False`, `S3 RGB CAL_REV not v3-2026-11-17`, `S4 RGB threshold missing`, `S4 RGB CAL_REV not v3-2026-11-17`, and `S4 signatures missing`. Steps 5 and 6 must be completed first.
+
+The sensor checks (S1, S3, S4 readable, S1 not pressed, `USE_TOUCH` on) run again right after RIGHT is released. A refusal can therefore appear after the start press. In that case nothing moves.
 
 Additional run behaviour:
 
