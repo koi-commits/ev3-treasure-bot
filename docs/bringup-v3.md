@@ -17,6 +17,32 @@ Run these commands from the repository root in PowerShell. Keep the robot attend
 | 9. Sweep | `.\pbrun.cmd src\mission.py *> logs\1203-sweep.txt` | Set `MISSION_MODE = "sweep"`. Run with an empty arena and check lane ends, line squaring, and blocked-lane retries. |
 | 10. Full mission | `.\pbrun.cmd src\mission.py *> logs\1203-full-centre.txt` | Set `MISSION_MODE = "full"`. Run centre, near-edge, and corner tyre placements. Use a separate log and video for each. Record delivery, any tyre or robot exit, and the physical stop position. |
 
+## Mission arming checks (added 2026-12-02)
+
+`mission.py` checks the robot before it shows `RIGHT to start`. If any check fails, the brick light turns red and the screen and log show `ARM REFUSED`, followed by one line for each failed check. The log also prints `result: ARM REFUSED: ...`. The messages stay on screen for 30 s, then the program ends without moving. Fix the listed items and run it again.
+
+| Message | Fix |
+|---|---|
+| `COLOR_CONFIRMED is False` | Set it to `True` in `src/config.py` only after both spots PASS in step 6. |
+| `S3 RGB calib stale (pre-rebuild)` | `SIGNATURES` still has the 2026-11-10 values. Paste the left results from step 6. |
+| `S4 RGB threshold missing` / `S4 signatures missing` | Paste `RIGHT_RGB_EDGE_BRIGHT` and `RIGHT_SIGNATURES` from the `CALIBRATION_SPOT = "right"` run. The right spot no longer borrows the left values. |
+| `S3/S4 signature bad: floor/white/finish` | A surface is missing from the pasted signatures. Re-run `calibrate_marker.py` for that spot. |
+| `S3/S4 threshold not between floor/white` | The threshold and signatures come from different runs. Paste both from the same run. |
+| `S3/S4 colour sensor missing` / `not readable` | Check the cable and port. |
+| `S1 touch sensor missing` / `not readable` | Check the touch cable on S1. |
+| `S1 pressed at start (stuck/tyre)` | Clear the plow and check that the touch sensor springs back. |
+| `USE_RIGHT_SENSOR is False` | Set it back to `True`. |
+
+With the committed `src/config.py`, the gate refuses with `COLOR_CONFIRMED is False`, `S3 RGB calib stale`, `S4 RGB threshold missing`, and `S4 signatures missing`. Steps 5 and 6 must be completed first.
+
+Additional run behaviour:
+
+- **Start:** If RIGHT is already held when the prompt appears, release it and press it again.
+- **Failed turns:** A failed turn prints `move timeout` / `move stalled` / `move no progress`, then `turn FAILED: x of y raw deg`. The robot brakes and replans. After three failed turns, the result is `ABORT ('turn failed 3 times',)`.
+- **Start on a line:** If the robot starts on a line and the reverse is jammed or times out, it prints `start reverse <why> -> abort`, and the result is `ABORT ('startup reverse ...')`.
+- **Delivery release:** The delivery release uses the guarded reverse. If it cannot back at least 74 mm away from the tyre, it prints `release: retreat N mm < 74 mm needed, stop` and ends with `DELIVERY_UNCONFIRMED (release blocked)`.
+- **Blocked-lane retry:** The retry can print `reanchor: approach ... -> skip` or `line square: inconsistent with wall ... rejected`. In both cases it skips that wall instead of squaring on an unverified line.
+
 The motion probe timestamps observed touch transitions at roughly 10 ms intervals. A release still open when motion stops is counted through the last sample. The turn probe’s encoder heading estimates motion from the wheels. Use the floor tape to measure the physical residual.
 
 ## Sim-only starting points
