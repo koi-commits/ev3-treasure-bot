@@ -23,6 +23,7 @@ class Run:
     )
     exit_reason: Optional[str] = None
     end_ms: Optional[int] = None
+    exit_ms: Optional[int] = None
 
     @property
     def outcome(self):
@@ -70,8 +71,12 @@ def elapsed_ms(field):
 
 
 def read_run(path):
+    return parse_run(decode_log(path.read_bytes()))
+
+
+def parse_run(text):
     run = Run()
-    for line in decode_log(path.read_bytes()).splitlines():
+    for line in text.splitlines():
         fields = line.split()
         if not fields:
             continue
@@ -100,8 +105,9 @@ def read_run(path):
             elif kind == "EXIT" and len(values) >= 2:
                 time = elapsed_ms(values[0])
                 run.exit_reason = " ".join(values[1:])
+                run.exit_ms = time
                 run.record_time(time)
-        except ValueError:
+        except (IndexError, ValueError):
             # A partial final line or malformed event does not invalidate the run.
             continue
     run.poses.sort(key=lambda pose: pose[0])
