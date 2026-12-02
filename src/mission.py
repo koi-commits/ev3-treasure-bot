@@ -216,6 +216,12 @@ class Ctx:
         self.push_red_d = None
         self.paper = None            # (wall k, side, along centre, inside depth) from grid_measure_paper
 
+        self.demo_map = None
+        self.demo_state = "ARMING"
+        self.demo_events = None
+        self.demo_red_seen = False
+        self.demo_result = None
+
     def now(self):
         return self.clock.time()
 
@@ -240,6 +246,51 @@ def ev(*args):
         print(prefix, *args)
         ev3.screen.print(*args)
 
+
+def demo_event(event):
+    if ctx.demo_events is not None:
+        if not ctx.demo_red_seen and ctx.marker_pts:
+            ctx.demo_red_seen = True
+            ctx.demo_events.append("red")
+        if event is not None:
+            ctx.demo_events.append(event)
+
+
+def demo_checkpoint(state=None, event=None, lane_start=None, result=None):
+    """Publish at manoeuvre boundaries using the controller's existing map."""
+    demo_event(event)
+    view = ctx.demo_map
+    if view is None:
+        return
+    if state is not None:
+        ctx.demo_state = state
+    o = ctx.odom
+    if lane_start is not None:
+        view.add_lane(lane_start, (o.x, o.y))
+    # A brake command alone does not guarantee that the wheels have stopped.
+    if not drive.done():
+        return
+    _, speed, _, turn_rate = drive.state()
+    if speed or turn_rate:
+        return
+
+    a = ctx.arena
+    if a is None or ctx.frame is None:
+        view.draw(ctx.demo_state, result=result)
+        return True
+
+    def coords(point):
+        return (a.coord(0, *point), a.coord(1, *point))
+
+    goal = marker_center()
+    if goal is None and ctx.marker_pts:
+        goal = ctx.marker_pts[0]
+    pose = None
+    if ctx.odom_trusted:
+        pose = (coords((o.x, o.y)), coords(ahead(o.x, o.y, o.heading, 75)))
+    view.draw(ctx.demo_state, (a.limits(0), a.limits(1)), pose,
+              coords(goal) if goal is not None else None, result, coords)
+    return True
 
 def load_sum():
     return abs(left.load()) + abs(right.load())
@@ -742,6 +793,8 @@ async def rotate(deg):
             ctx.odom.correct_heading(fraction * bias)
     got = ctx.odom.raw - start
     if done and abs(got - raw) <= config.TURN_VERIFY_TOL_DEG:
+        if grid and (config.SHOW_MINIMAP or config.BEEP_EVENTS):
+            demo_checkpoint()
         return True
     drive.brake()
     ctx.turn_fails += 1
@@ -879,7 +932,8 @@ async def seek_edge(stop_on_finish):
         if r == "capture":
             return "capture"
         if r == "white":
-            ev3.speaker.beep(900, 60)
+            if not (config.BEEP_EVENTS and getattr(ctx, "grid", False)):
+                ev3.speaker.beep(900, 60)
             ev("edge found", attempt)
             if not ctx.carrying:
                 await straight(-config.SEEK_BACKOFF_MM)
@@ -2599,6 +2653,8 @@ def log_red(p):
 def reset_localization():
     """Forget the arena, the frame and the coverage map together: a retry must
     never mix a new arena with an old frame (Codex review #1)."""
+    if getattr(ctx, "demo_map", None) is not None:
+        ctx.demo_map.lanes.clear()
     ctx.arena = None
     ctx.boundary = None
     ctx.frame = None
@@ -2627,6 +2683,8 @@ def make_frame():
     ctx.frame = (ox, oy, xu[0], xu[1], yu[0], yu[1], atan2(xu[1], xu[0]) * 180.0 / pi)
     n = int((a.long + 160) / config.GRID_CELL_MM) + 1
     ctx.cover = CoverageGrid(config.GRID_CELL_MM, -50.0, -50.0, n, n)
+    if config.SHOW_MINIMAP or config.BEEP_EVENTS:
+        demo_checkpoint()
     if not ctx.grid_log:
         return
     log_arena()
@@ -3809,6 +3867,10 @@ async def grid_lanes(F, G, gs, end_side):
             off = D - o0
         if last is not None and off <= last + 5.0:
             return "done"
+        if ctx.demo_map is not None:
+            full, tail = divmod(max(0, D - 2 * o0), s)
+            n = int(full) + 1 + (tail > 5.0)
+            demo_checkpoint("SWEEP lane {}/{}".format(k + 1, n))
         try:
             r = await grid_goto_lane(F, G, gs, off, end_side)
             if r == "blocked" and config.GRID_INBOARD_LANE_ENTRY:
@@ -3818,7 +3880,15 @@ async def grid_lanes(F, G, gs, end_side):
                 ctx.sweep_stop_rule = None
                 ctx.lane_n += 1        # controller state (squaring cadence)
                 log_lane(F, G, gs, off, end_side)
-                r = await grid_run_lane(F, G, gs, off, end_side)
+                start = (ctx.odom.x, ctx.odom.y) if ctx.demo_map is not None else None
+                try:
+                    r = await grid_run_lane(F, G, gs, off, end_side)
+                except TouchInterrupt:
+                    if config.SHOW_MINIMAP or config.BEEP_EVENTS:
+                        demo_checkpoint(lane_start=start)
+                    raise
+                if config.SHOW_MINIMAP or config.BEEP_EVENTS:
+                    demo_checkpoint(lane_start=start)
                 flush_log()
                 ev("lane {} F{} off {:.0f} -> {}".format(k, F, off, r))
         except TouchInterrupt:
@@ -3836,6 +3906,8 @@ async def grid_lanes(F, G, gs, end_side):
                 ctx.sweep_stop_rule = ctx.turn_block_rule
                 return "blocked"
             if config.GRID_REPLAN_BLOCKED_LANES:
+                if config.SHOW_MINIMAP or config.BEEP_EVENTS:
+                    demo_checkpoint("RECOVER", event="replan")
                 if blocked >= 2 and not tried_anchor:
                     tried_anchor = True
                     r = await grid_reanchor_after_block()
@@ -3848,6 +3920,8 @@ async def grid_lanes(F, G, gs, end_side):
         if ctx.parked is not None and marker_center() is not None:
             return "parked"
         if ctx.replan:
+            if config.SHOW_MINIMAP or config.BEEP_EVENTS:
+                demo_checkpoint(event="replan")
             ctx.replan = False
             return "replan"
         last = off
@@ -4021,6 +4095,8 @@ async def grid_deliver():
     """Shortest safe path: straight at the target when already inside the
     approach cone, else via a waypoint APPROACH_STANDOFF_MM inside it."""
     ctx.phase = "deliver"
+    if config.SHOW_MINIMAP or config.BEEP_EVENTS:
+        demo_checkpoint("DELIVERING")
     t = grid_target()
     if t is None:
         return "fail"
@@ -4124,6 +4200,8 @@ async def grid_spiral(P):
     """Back up, then a square spiral around P (radius grows SPIRAL_STEP_MM per
     90 deg, i.e. ~100 mm per lap, under the 110 mm capture width)."""
     ctx.phase = "recover"
+    if config.SHOW_MINIMAP or config.BEEP_EVENTS:
+        demo_checkpoint("LOST-SPIRAL" if ctx.demo_state == "LOST-SPIRAL" else "RECOVER")
     a = ctx.arena
     await grid_straight(-config.BACKOFF_MM)
     rel, _ = ctx.odom.bearing_to(P[0], P[1])
@@ -4181,8 +4259,11 @@ async def grid_release_delivered():
                 wall is not None for pair in b.bounds for wall in pair):
             ev("release: no trusted wall map, stop")
             return False
+    if getattr(config, "SHOW_MINIMAP", False) or getattr(config, "BEEP_EVENTS", False):
+        demo_checkpoint("DELIVERING")
     ev3.light.on(Color.GREEN)
-    ev3.speaker.beep(1500, 300)
+    if not getattr(config, "BEEP_EVENTS", False):
+        ev3.speaker.beep(1500, 300)
     moved = await grid_release(config.FINISH_BACK_MM)
     need = release_clearance()
     if moved < need:
@@ -4257,6 +4338,8 @@ async def grid_push_leg(P, X, tol, final):
         if await grid_turn_to(h) == "blocked":
             return "blocked"
     ctx.phase = "deliver" if final else "carry"
+    if config.SHOW_MINIMAP or config.BEEP_EVENTS:
+        demo_checkpoint("DELIVERING" if final else "PUSHING")
     touched = ctx.carrying
     if touched:
         ctx.last_press = ctx.now()
@@ -4435,6 +4518,8 @@ async def grid_aligned_deliver():
     (to the standoff's along coordinate), and if the paper still is not
     reachable that way it is carried out with arcs. Returns 'delivered' /
     'lost' / 'miss' / 'fail' / 'infeasible'."""
+    if config.SHOW_MINIMAP or config.BEEP_EVENTS:
+        demo_checkpoint("DELIVERING")
     if ctx.paper is None and not interior_marker(marker_center()):
         await grid_measure_paper()
     t = grid_target()
@@ -4606,6 +4691,8 @@ async def grid_marker_scan(legs=9):
                 # entry, so the start corners of lap 1 are scanned from the
                 # other end now.
                 end_side = 1 - end_side
+            if ctx.demo_map is not None:
+                demo_checkpoint("SWEEP lane {}/{}".format(leg + 1, legs))
             # The return lap runs farther from the sideline for wheel clearance
             # when the first lap saw no paper.
             off = config.GRID_SCAN_OFFSET_MM + (15.0 if leg >= 4 else 0.0)
@@ -4614,7 +4701,15 @@ async def grid_marker_scan(legs=9):
                 if r == "ok":
                     ctx.lane_n += 1
                     log_lane(F, k, side, off, end_side)
-                    r = await grid_run_lane(F, k, side, off, end_side)
+                    start = (ctx.odom.x, ctx.odom.y) if ctx.demo_map is not None else None
+                    try:
+                        r = await grid_run_lane(F, k, side, off, end_side)
+                    except TouchInterrupt:
+                        if config.SHOW_MINIMAP or config.BEEP_EVENTS:
+                            demo_checkpoint(lane_start=start)
+                        raise
+                    if config.SHOW_MINIMAP or config.BEEP_EVENTS:
+                        demo_checkpoint(lane_start=start)
                     flush_log()
             except TouchInterrupt:
                 r = "capture"
@@ -4625,6 +4720,8 @@ async def grid_marker_scan(legs=9):
                         return "capture"
                     await grid_defer_capture()
                 else:
+                    if config.BEEP_EVENTS:
+                        demo_event("capture")
                     ctx.tyre_pt = seat_point()
                     await grid_release()
             if marker_center() is not None and r == "marker":
@@ -4645,6 +4742,8 @@ async def grid_defer_capture():
     p = ctx.touch_point if ctx.touch_point is not None else seat_point()
     ctx.tyre_pt = ctx.parked = p
     log_xy("CAPTURE", p[0], p[1])
+    if config.SHOW_MINIMAP or config.BEEP_EVENTS:
+        demo_checkpoint("CAPTURE", event="capture")
     await grid_release()
     ctx.touch_irq = armed
 
@@ -4653,6 +4752,8 @@ async def grid_spiral_recover():
     """Loss/miss: back up and spiral around the last tyre estimate."""
     P = tyre_estimate()
     log_xy("LOSS", P[0], P[1])
+    if config.SHOW_MINIMAP or config.BEEP_EVENTS:
+        demo_checkpoint("LOST-SPIRAL" if config.LOSS_SPIRAL else "RECOVER", event="loss")
     ctx.lost_objects += 1
     ctx.carrying = False
     ctx.captured = False
@@ -4663,6 +4764,8 @@ async def grid_spiral_recover():
     if await grid_spiral(P) and await grid_seat():
         q = seat_point()
         log_xy("RECOVER", q[0], q[1])
+        if config.SHOW_MINIMAP or config.BEEP_EVENTS:
+            demo_checkpoint("RECOVER", event="capture")
         ctx.carrying = True
         ctx.last_press = ctx.now()
         ctx.tyre_pt = q
@@ -4674,6 +4777,8 @@ async def grid_capture_flow(mode, parked=False):
     """Capture confirmed by touch (or a tyre parked at ctx.tyre_pt when
     parked=True). Returns a final result, or 'resume'."""
     ctx.phase = "capture"
+    if config.SHOW_MINIMAP or config.BEEP_EVENTS:
+        demo_checkpoint("CAPTURE", event=None if parked else "capture")
     if mode == "capture":
         p = seat_point()
         log_xy("CAPTURE", p[0], p[1])
@@ -4693,6 +4798,8 @@ async def grid_capture_flow(mode, parked=False):
     tries = 0
     unconfirmed = 0
     while tries < 6:
+        if config.SHOW_MINIMAP or config.BEEP_EVENTS:
+            demo_checkpoint("PUSHING")
         tries += 1
         if marker_center() is None:
             if config.CAPTURE_STOP_SEARCH and ctx.carrying:
@@ -4817,6 +4924,8 @@ async def run_grid(mode):
             ctx.touch_irq = False
             drive.brake()
             if mode == "capture":
+                if config.SHOW_MINIMAP or config.BEEP_EVENTS:
+                    demo_checkpoint("CAPTURE", event="capture")
                 p = seat_point()
                 log_xy("CAPTURE", p[0], p[1])
                 return "CAPTURED (touch, unverified)"
@@ -4831,6 +4940,8 @@ async def run_grid(mode):
                     await grid_defer_capture()
                     return "FAIL localize no safe tyre retreat"
                 reset_localization()
+            if config.SHOW_MINIMAP or config.BEEP_EVENTS:
+                demo_checkpoint("CAPTURE", event="capture")
             await park_early_capture()
         if ctx.localized:
             break
@@ -4874,6 +4985,8 @@ async def run_grid(mode):
             ctx.parked = None
             ctx.finding_marker = False
             if mode == "sweep":
+                if config.SHOW_MINIMAP or config.BEEP_EVENTS:
+                    demo_checkpoint("CAPTURE", event="capture")
                 p = seat_point()
                 log_xy("CAPTURE", p[0], p[1])
                 return "END sweep capture marker={}".format(marker_center())
@@ -5010,7 +5123,7 @@ async def refuse_arming(problems):
     return True
 
 
-async def main():
+async def main(pending=None, show_map=False):
     global ctx
     ev3.screen.clear()
     log(ev3, "=== mission ===")
@@ -5028,14 +5141,25 @@ async def main():
     problems += await sensor_problems(config, color, color_right, touch)
     if await refuse_arming(problems):
         return
+    if show_map:
+        from demo_display import MiniMap
+        demo_map = MiniMap(ev3.screen)
+        demo_map.draw("ARMING", result="RIGHT to start")
+    else:
+        demo_map = None
     # Review #6: a RIGHT already held at the prompt must be released and pressed again.
-    await wait_for_motion(ev3, "RIGHT to start")
+    if demo_map is None:
+        await wait_for_motion(ev3, "RIGHT to start")
+    else:
+        await wait_for_motion(ev3, "RIGHT to start", screen_prompt=False)
     # Re-review #3: S1 / S3 / S4 can change while the robot is staged. Same
     # SENSE_MODE reads as before the prompt, so no colour mode switch.
     if await refuse_arming(await sensor_problems(config, color, color_right, touch)):
         return
     ev3.light.on(Color.GREEN)
     ctx = Ctx(sense)
+    ctx.demo_map = demo_map
+    ctx.demo_events = pending
     # v3 的三个模式用陀螺航向 + 触碰捕获；edge_to_finish / survey / calib 是已实机验证的
     # 老路径，保持 drive.angle()：每个 tick 多读两次传感器在「慢读」场景会把任务拖超时。
     v3_mode = config.MISSION_MODE in ("sweep", "capture", "full")
@@ -5111,8 +5235,50 @@ async def main():
     print("markers", ctx.markers_seen, "finish_pose", ctx.finish_pose, "target", ctx.target,
           "axis", ctx.axis)
     print("end pose x={:.0f} y={:.0f} h={:.0f}".format(o.x, o.y, o.heading))
-    ev3.screen.print(result)
-    ev3.speaker.beep(500, 400)
+    if ctx.demo_map is None:
+        ev3.screen.print(result)
+    else:
+        ctx.demo_result = result
+    if ctx.demo_events is None:
+        ev3.speaker.beep(500, 400)
+    else:
+        demo_event("delivered" if result.startswith("DELIVERED") else None)
 
 
-run_task(main())
+async def demo_main():
+    from demo_display import play_events
+    from pybricks.tools import multitask
+
+    pending = [] if config.BEEP_EVENTS else None
+    finished = [False]
+
+    async def control():
+        try:
+            await main(pending, config.SHOW_MINIMAP)
+        finally:
+            finished[0] = True
+
+    async def display_done():
+        while not finished[0]:
+            await wait(20)
+        if ctx is not None and ctx.demo_result is not None:
+            # Only the final screen waits for the wheels. Control has ended.
+            for _ in range(25):
+                if demo_checkpoint("DONE", result=ctx.demo_result):
+                    return
+                await wait(20)
+
+    tasks = [control()]
+    if pending is not None:
+        tasks.append(play_events(ev3.speaker, pending, lambda: finished[0]))
+    if config.SHOW_MINIMAP:
+        tasks.append(display_done())
+    await multitask(*tasks)
+
+
+if (config.MISSION_MODE in ("sweep", "capture", "full")
+        and config.SEARCH_STRATEGY == "grid"
+        and (config.SHOW_MINIMAP or config.BEEP_EVENTS)):
+    run_task(demo_main())
+else:
+    run_task(main())

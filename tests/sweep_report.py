@@ -112,6 +112,7 @@ def run_one(args, arena=LAB_ARENA, lab_calibration=True):
     paper = args[7] if len(args) > 7 else "wall"
     ablation = args[8] if len(args) > 8 else None
     use_profile = len(args) > 9 and args[9]
+    demo_delay = args[10] if len(args) > 10 else None
     import evaluate as E
     from diagnostics_v3 import Diagnostics
     from harness import press_right, run_script
@@ -135,6 +136,8 @@ def run_one(args, arena=LAB_ARENA, lab_calibration=True):
         lab = dict(LAB_GEOMETRY)
     s = Sim(W=width, H=height, start=start, seed=seed, buttons=press_right(), markers=[mk],
             objects=[tyre], max_ms=910000, geom=geom, **odo)
+    if demo_delay is not None:
+        s.demo_frame_cost_ms = demo_delay
     diag = Diagnostics(s)
     track = []
 
@@ -199,6 +202,12 @@ def run_one(args, arena=LAB_ARENA, lab_calibration=True):
              start=(round(start[0]), round(start[1]), round(math.degrees(start[2]))),
              marker=[round(v, 1) for v in mk[:4]],
              err=math.hypot(o["x"] - (inside[0] + inside[2]) / 2, o["y"] - (inside[1] + inside[3]) / 2))
+    if demo_delay is not None:
+        from demo_display import TONES
+        names = {hz: name for name, hz in TONES.items()}
+        r["demo"] = dict(frames=len(s.demo_frames), states=sorted(set(s.demo_frames)),
+                         lines=s.demo_lines, tones=[names[hz] for _, hz in s.beeps if hz in names],
+                         io_ms=s.demo_io_ms)
     if log_dir:
         name = os.path.join(log_dir, "%s_%02d.log" % (placement, seed))
         with open(name, "w") as f:
@@ -365,6 +374,8 @@ def main():
     ap.add_argument("--seeds", type=int, default=50)
     ap.add_argument("--json")
     ap.add_argument("--logs")
+    ap.add_argument("--demo-delay-ms", type=int, choices=(0, 30),
+                    help="record presentation metrics and model screen I/O time at stops")
     ap.add_argument("--jobs", type=int, default=os.cpu_count() or 1)
     ap.add_argument("--placements", default=",".join(PLACEMENTS))
     ap.add_argument("--odo-scale", type=float, default=None,
@@ -390,7 +401,7 @@ def main():
         os.makedirs(a.logs, exist_ok=True)
     places = a.placements.split(",")
     ablation = "" if a.ablation == "baseline" else a.ablation
-    jobs = [(s, p, ov, a.logs, a.slip, a.odo_scale, a.geom, a.paper, ablation, True) for p in places
+    jobs = [(s, p, ov, a.logs, a.slip, a.odo_scale, a.geom, a.paper, ablation, True, a.demo_delay_ms) for p in places
             for s in range(a.offset, a.offset + a.seeds)]
     if a.jobs > 1:
         with Pool(a.jobs) as pool:

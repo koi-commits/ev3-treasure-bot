@@ -16,7 +16,7 @@ for p in (os.path.join(HERE, "mock"), HERE, SRC):
 PROJECT_MODULES = ("arming", "boundary", "config", "hardware", "common", "edge", "fsm", "sensing",
                    "mission", "demo_edge", "calibrate_marker", "learned_capture",
                    "contact_inference", "contact_weights", "probe_tap_shadow",
-                   "tap_probe_weights", "contact_features", "probe_new_hw")
+                   "tap_probe_weights", "contact_features", "probe_new_hw", "demo_display")
 
 # 仿真里陀螺仪读值的符号是确定的（sim.gyro_angle() 与 DriveBase 同号）= 实机已实测过符号。
 # 实机 config 里 GYRO_POSITIVE_DIRECTION 仍是 None，mission 会因此直接报错 —— 那是刻意的，
