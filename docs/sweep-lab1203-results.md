@@ -56,3 +56,19 @@ Robot exits count both wheels simultaneously outside the tape. Never touched is 
 | localization failed | loc_square | no verified inward retreat for another survey | 1 | 0 | 0 | 0 |
 | localization failed | seek | localization attempts exhausted | 3 | 0 | 1 | 0 |
 | **Total** | | | 55 | 41 | 106 | 112 |
+
+## After the 2026-12-02 review fixes (CW correction)
+
+These are the same commands and cohorts as above, run after fixes #1–#6: the arming gate, failed-turn detection, startup reverse bound, guarded blocked-lane re-anchor, guarded release, and fresh RIGHT press. The sim harness mirrors the left RGB calibration to the right side and marks it confirmed, so the arming gate passes in simulation.
+
+| Seed set | Strict deliveries | Never touched | Tyre exits | Robot exits | ≥1 wheel out | Coverage |
+|---|---:|---:|---:|---:|---:|---:|
+| Standard (before → after) | 14 → 14 | 19 → 19 | 23 → 23 | 0 → 0 | 1 → 1 | 78.8% → 79% |
+| Held-out (before → after) | 15 → 15 | 11 → 12 | 17 → 17 | 0 → 0 | 1 → 1 | 79.6% → 80% |
+
+The exclusive outcomes are unchanged except for these shifts:
+
+- Standard: false delivered 10 → 9, and tyre lost 24 → 25.
+- Held-out: blocked lane change 14 → 13, and false delivered 7 → 7.
+
+No run ended with a turn-failure abort, startup abort, or `DELIVERY_UNCONFIRMED (release blocked)`. The new guards are reached only by the fault-injection tests in `tests/test_review_fixes.py`.
