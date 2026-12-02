@@ -308,14 +308,14 @@ class BlockedLaneRetryTests(unittest.TestCase):
             a.set_wall(k, side, v)
         return a
 
-    def env(self, moved, line_at=None):
+    def env(self, moved, line_at=None, start=(500.0, 365.0)):
         """Robot at (500, 365) heading 0 (wall k0 s1 at x = 1100 ahead).
         line_at: point the left spot's line maps to, or None (no line seen)."""
         from fsm import wrap180
         from mission_consts import SPOTS
         a = self.arena()
         calls = []
-        o = NS(x=500.0, y=365.0, heading=0.0)
+        o = NS(x=start[0], y=start[1], heading=0.0)
         ctx = NS(arena=a, odom=o, captured=False, anchor_pt="A")
 
         async def grid_turn_to(h):
@@ -693,3 +693,71 @@ class ConfirmReverseTests(unittest.TestCase):
         env, calls = self.env(retreat=0.0, touch_after_ticks=99, line=True)
         r = asyncio.run(env["confirm_tyre"]((300.0, 0.0)))
         self.assertIs(r, False)
+
+
+# ------------------------------------------------------------------ R5
+class RetryEvidenceTests(unittest.TestCase):
+    """Re-review #5 (review #4 remainder): a zero-length requested approach
+    squared without line evidence, and strict squaring checked only the later
+    spot's coordinate, so an adjacent-line hit at a corner could correct the
+    pose and reset the retreat budget."""
+
+    def retry_env(self, **kw):
+        helper = BlockedLaneRetryTests("test_zero_distance_approach_does_not_square")
+        return helper.env(**kw)
+
+    def test_zero_length_approach_without_line_does_not_square(self):
+        # 145 mm from wall k0 s1 (x = 1100) and 140 mm from k1 s1: every requested
+        # approach is <= 10 mm. No line under a spot.
+        env, calls = self.retry_env(moved=0.0, start=(955.0, 590.0))
+        r = asyncio.run(env["grid_reanchor_after_block"]())
+        self.assertEqual(r, "blocked")
+        self.assertEqual([c for c in calls if c[0] == "square"], [])
+
+    def strict(self, pl, pr, dl=10.0, dr=10.0):
+        from boundary import Arena
+        from fsm import wrap180
+        from mission_consts import SPOTS
+        a = Arena(0.0, 1100, 730)
+        for k, side, v in ((0, 0, 0.0), (0, 1, 1100.0), (1, 0, 0.0), (1, 1, 730.0)):
+            a.set_wall(k, side, v)
+        o = NS(x=pl[0], y=pl[1], heading=0.0, k=1.0, raw=0.0, corrected=[])
+        o.correct_heading = o.corrected.append
+        ctx = NS(arena=a, odom=o, captured=False, square_tries=0, phase="lane_change",
+                 anchor_pt=None, retreat_used=99.0, pos_fixes=0, pos_fix_sum=0.0,
+                 square_fixes=0, square_fix_sum=0.0)
+        learned = []
+
+        async def square_measure(h, limit):
+            return {"dl": dl, "dr": dr, "pl": pl, "pr": pr, "red": False}
+
+        def ahead(x, y, h, d, lat=0.0):
+            r = -h * math.pi / 180.0
+            return x + d * math.cos(r) - lat * math.sin(r), y + d * math.sin(r) + lat * math.cos(r)
+
+        cfg = NS(GRID_SQUARE_BACK_MM=40.0, GRID_LOC_SQUARE_MAX_DEG=35.0, SQUARE_MAX_FIX_DEG=15.0,
+                 SQUARE_MIN_FIX_DEG=0.5, GRID_REANCHOR_ROTATE=True, GRID_POS_FIX_MAX_MM=60.0,
+                 SENSOR_LATERAL_MM=32, SENSOR_RIGHT_LATERAL_MM=-32)
+        env = mission_functions("grid_square_known", "square_heading", ctx=ctx, config=cfg,
+                                square_measure=square_measure, ahead=ahead, SPOTS=SPOTS,
+                                learn_turn_scale=learned.append, ev=lambda *a: None,
+                                wrap180=wrap180, atan2=math.atan2, pi=math.pi, clamp=lambda v, lo, hi: max(lo, min(hi, v)),
+                                rotate_about=None, on_wall_known=None)
+        r = asyncio.run(env["grid_square_known"](0, 1, False, strict=True))
+        return r, ctx, learned
+
+    def test_adjacent_line_hit_at_corner_is_rejected(self):
+        # Left spot at (1100, 732): on the k1 s1 line (y = 730), 0 mm from the
+        # intended wall's coordinate but nearest to the adjacent wall.
+        pose = (1100.0 - 67.0, 700.0, 0.0)
+        r, ctx, learned = self.strict(pose, pose)
+        self.assertEqual(r, "none")
+        self.assertEqual(ctx.retreat_used, 99.0)
+        self.assertEqual((ctx.odom.x, ctx.odom.y), (pose[0], pose[1]))
+        self.assertEqual(learned, [])
+
+    def test_both_hits_on_the_intended_wall_are_accepted(self):
+        pose = (1100.0 - 67.0, 365.0, 0.0)
+        r, ctx, learned = self.strict(pose, pose)
+        self.assertEqual(r, "ok")
+        self.assertEqual(ctx.retreat_used, 0.0)

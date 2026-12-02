@@ -3183,13 +3183,18 @@ async def grid_square_known(k, side, at_line, max_fix=None, strict=False):
         ev("line square: rejected {:+.1f} deg".format(delta))
         return "none"
     if strict and a.measured[k][side]:
-        # Review #4: check the observation against the measured wall before any
-        # heading / pose / turn-scale correction; reject instead of clamping.
-        p = ahead(pose[0], pose[1], pose[2] + delta, SPOTS[later][0], SPOTS[later][1])
-        miss = a.bounds[k][side] - a.coord(k, p[0], p[1])
-        if abs(miss) > config.GRID_POS_FIX_MAX_MM:
-            ev("line square: inconsistent with wall k{} s{} by {:.0f} mm, rejected".format(k, side, miss))
-            return "none"
+        # Review #4 / re-review #5: check BOTH spot hits against the measured
+        # wall before any heading / pose / turn-scale correction or retreat
+        # budget reset: each must lie within GRID_POS_FIX_MAX_MM of it and have
+        # it as the nearest wall (an adjacent line at a corner is rejected).
+        for which, hp in ((0, m["pl"]), (1, m["pr"])):
+            p = ahead(hp[0], hp[1], hp[2] + delta, SPOTS[which][0], SPOTS[which][1])
+            miss = a.bounds[k][side] - a.coord(k, p[0], p[1])
+            near = a.nearest_wall(p[0], p[1])
+            if abs(miss) > config.GRID_POS_FIX_MAX_MM or (near[1], near[2]) != (k, side):
+                ev("line square: spot {} inconsistent with wall k{} s{} ({:.0f} mm, nearest k{} s{}), rejected".format(
+                    which, k, side, miss, near[1], near[2]))
+                return "none"
     learn_turn_scale(delta)
     if abs(delta) >= config.SQUARE_MIN_FIX_DEG:
         A = ctx.anchor_pt
@@ -3720,7 +3725,11 @@ async def grid_reanchor_after_block():
         # Review #4: square only after a completed guarded approach, or with a
         # line under a spot that lies on the intended wall. A fenced 0 mm
         # approach must not square on whatever line is ahead.
-        if moved < want - config.GRID_RETRY_APPROACH_TOL_MM and not await line_on_wall(k, side):
+        # Re-review #5: a zero or negligible requested approach proves nothing
+        # either; it needs line evidence like a short one.
+        completed = (want > config.GRID_RETRY_APPROACH_TOL_MM
+                     and moved >= want - config.GRID_RETRY_APPROACH_TOL_MM)
+        if not completed and not await line_on_wall(k, side):
             ev("reanchor: approach {:.0f} of {:.0f} mm, no line on wall k{} s{} -> skip".format(
                 moved, want, k, side))
             continue
