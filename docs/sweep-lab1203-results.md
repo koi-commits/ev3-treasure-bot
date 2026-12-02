@@ -69,6 +69,6 @@ These are the same commands and cohorts as above, run after fixes #1–#6: the a
 The exclusive outcomes are unchanged except for these shifts:
 
 - Standard: false delivered 10 → 9, and tyre lost 24 → 25.
-- Held-out: blocked lane change 14 → 13, and false delivered 7 → 7.
+- Held-out: blocked lane change 14 → 13, and contact without capture (lane_square) 6 → 6 with one more run counted as never touched.
 
 No run ended with a turn-failure abort, startup abort, or `DELIVERY_UNCONFIRMED (release blocked)`. The new guards are reached only by the fault-injection tests in `tests/test_review_fixes.py`.
