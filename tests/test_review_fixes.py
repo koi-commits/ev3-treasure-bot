@@ -514,3 +514,47 @@ class BackoffBeforeTurnTests(unittest.TestCase):
             pass                       # the fake turn itself makes no encoder progress
         self.assertIn(("turn", 90.0), events)
         self.assertIsNone(ctx.white_backoff)
+
+
+# ------------------------------------------------------------------ R2
+class SettleRaceTests(unittest.TestCase):
+    """Re-review #2: _settle() checked done() only before its wait, so a move
+    that finished during the last poll could still be classified as timed out,
+    stalled or without progress."""
+
+    def run_settle(self, finish_at, progress, stalled=False, timeout_ms=4000):
+        clock = FakeClock()
+        events = []
+        ctx = NS(grid=False, carrying=False, odom=NS(raw=0.0))
+
+        async def wait(ms):
+            clock.t += ms
+
+        async def odom_update():
+            ctx.odom.raw += progress
+
+        drive = NS(done=lambda: clock.t >= finish_at, stalled=lambda: stalled,
+                   distance=lambda: 0, brake=lambda: events.append("brake"))
+        cfg = NS(STALL_MS=600, SETTLE_MIN_PROGRESS=1.0)
+        env = mission_functions("_settle", ctx=ctx, config=cfg, drive=drive, wait=wait, PERIOD=50,
+                                StopWatch=clock.stopwatch, odom_update=odom_update,
+                                ev=lambda *a: events.append(a))
+        return asyncio.run(env["_settle"](timeout_ms)), events
+
+    def test_finish_on_the_no_progress_poll_is_success(self):
+        ok, events = self.run_settle(finish_at=600, progress=0.0)
+        self.assertTrue(ok)
+        self.assertNotIn("brake", events)
+
+    def test_finish_on_the_stall_poll_is_success(self):
+        ok, events = self.run_settle(finish_at=600, progress=5.0, stalled=True)
+        self.assertTrue(ok)
+
+    def test_finish_on_the_deadline_poll_is_success(self):
+        ok, events = self.run_settle(finish_at=450, progress=5.0, timeout_ms=400)
+        self.assertTrue(ok)
+
+    def test_unfinished_move_still_fails(self):
+        ok, events = self.run_settle(finish_at=1e9, progress=0.0)
+        self.assertFalse(ok)
+        self.assertIn(("move no progress",), events)

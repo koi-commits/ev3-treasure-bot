@@ -673,6 +673,10 @@ async def _settle(timeout_ms):
             why = "stalled"
         elif still_ms >= config.STALL_MS:
             why = "no progress"
+        if why is not None and drive.done():
+            # Re-review #2: the firmware finished the move during this poll.
+            # Not a failure; rotate() still checks the encoder angle.
+            break
         if why is not None:
             drive.brake()
             ev("move " + why)
