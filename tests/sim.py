@@ -252,6 +252,10 @@ class Sim:
         # 可选采样钩子，供学习数据收集使用。默认关闭，既有测试/脚本行为不变。
         # 签名 hook(sim)；采集器不得改写运动/接触状态。
         self.step_hook = None
+        # Fault injection (tests only): (t_from_ms, t_to_ms) windows in which
+        # in-place turns / reverse motion are jammed (no motion, motors stalled).
+        self.jam_turns = None
+        self.jam_reverse = None
         SIM_HOLDER.sim = self
 
     # ---------------------------------------------------------- surface
@@ -498,7 +502,19 @@ class Sim:
             nth += math.radians(self._slip_rng.gauss(0, self.carry_walk_deg) * math.sqrt(step_mm / 100.0))
         nx = self.x + self.v * dt * math.cos(nth)
         ny = self.y + self.v * dt * math.sin(nth)
-        if self.v > 0 and (self._blocked(nx, ny, nth) or self._immovable_contact(nx, ny, nth)):
+        jam = None
+        if self.jam_turns and self.jam_turns[0] <= self.t <= self.jam_turns[1] and self.w and not self.v:
+            jam = "turn"
+        if self.jam_reverse and self.jam_reverse[0] <= self.t <= self.jam_reverse[1] and self.v < 0:
+            jam = "reverse"
+        if jam is not None:
+            # The wheels cannot turn: no pose change and no encoder change.
+            self.block_ms += dt_ms
+            nx, ny, nth = self.x, self.y, self.th
+            moved = 0.0
+            self.w = 0.0 if jam == "turn" else self.w
+            self.v = 0.0 if jam == "reverse" else self.v
+        elif self.v > 0 and (self._blocked(nx, ny, nth) or self._immovable_contact(nx, ny, nth)):
             self.block_ms += dt_ms
             nx, ny = self.x, self.y
             moved = 0.0

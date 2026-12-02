@@ -116,9 +116,14 @@ class ControllerSafetyTests(unittest.TestCase):
             events.append(("back", mm))
         async def noop(*args):
             pass
-        env = mission_functions("rotate", ctx=NS(carrying=False, v3=True, white_backoff=30),
-            config=NS(AXLE_TRACK_MM=104, TURN_RATE=90, TURN_ACCEL=200), straight=straight, odom_update=noop,
-            _settle=noop, drive=NS(turn=lambda d,wait: events.append(("turn",d)),
+        ctx = NS(carrying=False, v3=True, white_backoff=30, odom=NS(raw=0.0, k=1.0), turn_fails=0)
+        async def settle(timeout_ms):
+            ctx.odom.raw += 90.0
+            return True
+        env = mission_functions("rotate", ctx=ctx,
+            config=NS(AXLE_TRACK_MM=104, TURN_RATE=90, TURN_ACCEL=200, TURN_VERIFY_TOL_DEG=4.0),
+            straight=straight, odom_update=noop,
+            _settle=settle, drive=NS(turn=lambda d,wait: events.append(("turn",d)),
                                   settings=lambda **kw: events.append(("settings", kw))))
         asyncio.run(env["rotate"](90))
         self.assertEqual(events, [("back", -52), ("settings", {"turn_rate": 90, "turn_acceleration": 200}),

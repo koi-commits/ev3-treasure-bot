@@ -1,0 +1,155 @@
+"""Fault-injection regressions for the 2026-12-02 review of 86b6889.
+
+Each test reproduces the reviewed failure (it fails on 86b6889) and passes
+after the fix. Unit tests run the real mission.py functions against fakes;
+sim tests inject a jam into tests/sim.py.
+"""
+import asyncio
+import math
+from types import SimpleNamespace as NS
+import unittest
+
+import evaluate as E
+import sweep_report as R
+from harness import press_right, run_script
+from sim import LAB_GEOMETRY, PRINTED_RED_MARK, Sim, lab_geom
+from test_v3_safety import mission_functions
+
+
+def lab_run(seed=0, placement="centre", jam_turns=None, jam_reverse=None, max_ms=300000,
+            start=None, buttons=None, **overrides):
+    """One lab1203 full-mode run (as tests/sweep_report.py) with optional jams."""
+    st, tyre, mk, odo = R.scenario(seed, placement)
+    odo.update(turn_slip_sd=R.TURN_SLIP, lab_turns=True)
+    mk = (*mk[:4], PRINTED_RED_MARK)
+    s = Sim(W=1100, H=730, start=start or st, seed=seed,
+            buttons=press_right() if buttons is None else buttons, markers=[mk],
+            objects=[tyre], max_ms=max_ms, geom=lab_geom(), **odo)
+    s.jam_turns, s.jam_reverse = jam_turns, jam_reverse
+    trace = []
+    s.step_hook = lambda sim: trace.append((sim.t, sim.x, sim.y))
+    c = E.rgb_cfg(MISSION_MODE="full", MISSION_MAX_MS=900000)
+    c.update(LAB_PROFILE="lab1203", SENSE_MODE="rgb", GRID_REPLAN_BLOCKED_LANES=True,
+             GRID_PASSES=4, ARENA_DIAG_MM=1452)
+    c.update(E.SIM_GEOM, ARENA_INTERIOR_W_MM=1100, ARENA_INTERIOR_H_MM=730)
+    c.update(LAB_GEOMETRY)
+    c.update(overrides)
+    out, s = run_script("mission", s, seed=seed, allow_timeout=True, **c)
+    return out, s, trace
+
+
+def path_after(trace, t0):
+    pts = [(x, y) for t, x, y in trace if t >= t0]
+    return sum(math.hypot(b[0] - a[0], b[1] - a[1]) for a, b in zip(pts, pts[1:]))
+
+
+def event_time(out, text):
+    for line in out.splitlines():
+        if text in line and line.startswith("["):
+            return int(line[1:line.index("]")])
+    return None
+
+
+class FakeClock:
+    def __init__(self):
+        self.t = 0
+
+    def stopwatch(self):
+        t0 = self.t
+        return NS(time=lambda: self.t - t0)
+
+
+# ------------------------------------------------------------------ #2
+class FailedTurnTests(unittest.TestCase):
+    """Review #2: _settle() braked on timeout and returned normally, so
+    grid_turn_to() returned "ok" and the caller drove on a wrong heading."""
+
+    def env(self, done, progress, stalled=False):
+        clock = FakeClock()
+        events = []
+        ctx = NS(grid=True, carrying=False, v3=True, white_backoff=None, arena=NS(),
+                 odom=NS(raw=0.0, k=1.0, heading=0.0, x=0.0, y=0.0,
+                         correct_heading=lambda d: None),
+                 turn_fails=0, turn_blocks=0, turn_block_rule=None, tyre_pt=None,
+                 localized=True, captured=False, phase="lane_change", pressed_n=0)
+
+        async def wait(ms):
+            clock.t += ms
+
+        async def odom_update():
+            ctx.odom.raw += progress
+            ctx.odom.heading = ctx.odom.raw
+
+        async def read_touch():
+            return False
+
+        async def grid_straight(mm, speed=None):
+            events.append(("straight", mm))
+            return 0.0
+
+        cfg = NS(STALL_MS=600, SETTLE_MIN_PROGRESS=1.0, TURN_VERIFY_TOL_DEG=4.0, TURN_FAIL_LIMIT=3,
+                 TURN_RATE=90, TURN_ACCEL=200, GRID_TURN_BIAS_COMPENSATION_DEG=0.0,
+                 GRID_ROT_OVERHANG_MM=10.0, GRID_ROT_OVERHANG_KNOWN_MM=80.0,
+                 GRID_TURN_RETREAT_MM=120.0, GRID_BLIND_RETREAT_MM=160.0,
+                 GRID_FORWARD_TURN_CLEARANCE=False, TOUCH_DEBOUNCE_N=3, AXLE_TRACK_MM=104)
+        drive = NS(done=lambda: done, stalled=lambda: stalled, distance=lambda: 0,
+                   brake=lambda: events.append("brake"), settings=lambda **kw: None,
+                   turn=lambda d, wait: events.append(("turn", d)))
+        env = mission_functions("_settle", "rotate", "grid_turn_to", "turn_failed",
+                                ctx=ctx, config=cfg, drive=drive, wait=wait, PERIOD=50,
+                                StopWatch=clock.stopwatch, odom_update=odom_update,
+                                read_touch=read_touch, grid_straight=grid_straight,
+                                ev=lambda *a: events.append(("ev",) + a), flush_log=lambda: None,
+                                turn_ok=lambda *a: True, wrap180=lambda a: (a + 180.0) % 360.0 - 180.0,
+                                hypot=math.hypot, plow_margin=lambda *a: 0.0, rear_room=lambda: 0.0,
+                                grid_reverse_room=lambda: 0.0)
+        env.update(TurnFailed=type("TurnFailed", (Exception,), {}),
+                   Abort=type("Abort", (Exception,), {}))
+        return env, ctx, events, clock
+
+    def assert_failed_and_no_translation(self, env, ctx, events):
+        r = asyncio.run(env["grid_turn_to"](90.0))
+        self.assertEqual(r, "blocked")
+        self.assertEqual(ctx.turn_block_rule, "turn did not reach the target heading")
+        self.assertEqual(ctx.turn_fails, 1)
+        self.assertIn("brake", events)
+        self.assertFalse([e for e in events if e[0] == "straight"])
+
+    def test_jammed_turn_without_progress_is_a_failure(self):
+        env, ctx, events, clock = self.env(done=False, progress=0.0)
+        self.assert_failed_and_no_translation(env, ctx, events)
+        self.assertLessEqual(clock.t, 700)        # detected within STALL_MS, not the 4.25 s timeout
+
+    def test_stalled_motors_are_a_failure(self):
+        env, ctx, events, clock = self.env(done=False, progress=2.0, stalled=True)
+        self.assert_failed_and_no_translation(env, ctx, events)
+        self.assertIn(("ev", "move stalled"), events)
+
+    def test_deadline_is_a_failure(self):
+        # Slow progress that never finishes: the StopWatch deadline ends it.
+        env, ctx, events, clock = self.env(done=False, progress=1.5)
+        self.assert_failed_and_no_translation(env, ctx, events)
+        self.assertIn(("ev", "move timeout"), events)
+
+    def test_short_turn_that_reports_done_is_a_failure(self):
+        # The manoeuvre reports done but the encoders turned only part of it.
+        env, ctx, events, clock = self.env(done=True, progress=0.0)
+        ctx.odom.raw = 0.0
+        r = asyncio.run(env["grid_turn_to"](90.0))
+        self.assertEqual(r, "blocked")
+
+    def test_repeated_failures_abort(self):
+        env, ctx, events, clock = self.env(done=False, progress=0.0)
+        ctx.turn_fails = 2
+        with self.assertRaises(env["Abort"]):
+            asyncio.run(env["rotate"](90.0))
+
+    def test_sim_jam_after_localization_never_drives_on(self):
+        # Every in-place turn jams from t = 90 s (lanes): the robot must stop,
+        # re-plan, and abort after TURN_FAIL_LIMIT, never translating onward.
+        out, s, trace = lab_run(0, jam_turns=(90000.0, 1e9))
+        t_fail = event_time(out, "turn FAILED")
+        self.assertIsNotNone(t_fail, out[-3000:])
+        self.assertIn("result: ABORT ('turn failed 3 times',)", out)
+        self.assertFalse(s.robot_out)
+        self.assertLess(path_after(trace, t_fail), 60.0)

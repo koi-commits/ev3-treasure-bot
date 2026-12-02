@@ -578,3 +578,8 @@ def turn_bias_compensation():
 
 # Derived from the profile and the two settings above.
 GRID_TURN_BIAS_COMPENSATION_DEG = turn_bias_compensation()
+
+# ---- Motion verification (2026-12-02 review fixes; not lab-measured) ----
+TURN_VERIFY_TOL_DEG = 4.0      # rotate(): encoder angle must reach the command within this
+TURN_FAIL_LIMIT = 3            # this many failed turns in one mission -> abort (braked)
+SETTLE_MIN_PROGRESS = 1.0      # _settle(): mm + raw deg per STALL_MS window below this = no progress

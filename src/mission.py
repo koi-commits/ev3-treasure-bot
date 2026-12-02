@@ -78,6 +78,13 @@ class Abort(Exception):
     pass
 
 
+class TurnFailed(Exception):
+    """An in-place turn did not reach its commanded angle (timeout, stall or
+    no encoder progress). The robot has braked. The caller must re-plan or
+    re-anchor; it must never translate on the assumed heading."""
+    pass
+
+
 class TouchInterrupt(Exception):
     """v4: the touch sensor confirmed a capture during a manoeuvre that is not
     about the tyre (localization, lanes, turns). The robot has braked; the
@@ -200,6 +207,7 @@ class Ctx:
         self.retreat_used = 0.0
         self.last_motion_distance = None
         self.turn_blocks = 0
+        self.turn_fails = 0          # rotate() did not reach the commanded angle (review #2)
         self.turn_block_rule = None
         self.sweep_stop_rule = None
         self.push_ticks = 0
@@ -622,10 +630,17 @@ def marker_anchor():
 # 基本动作：定距/定角，带超时，结束后更新里程计
 # -------------------------------------------------------------------
 async def _settle(timeout_ms):
-    t = 0
+    """Wait for the current DriveBase manoeuvre. Returns True when it finished,
+    False after braking on a StopWatch deadline, a sustained stall or no encoder
+    progress for STALL_MS (review #2: a jam must not look like success)."""
+    sw = StopWatch()
+    still_ms = 0
+    # Encoder angle as already read by odom_update(): no extra sensor reads.
+    last_d = drive.distance()
+    last_a = ctx.odom.raw
+    stalled_ms = 0
     while not drive.done():
         await wait(PERIOD)
-        t += PERIOD
         await odom_update()
         if getattr(ctx, "grid", False) and not ctx.carrying:
             # A blocking turn/straight must also stop the moment the plow
@@ -643,22 +658,42 @@ async def _settle(timeout_ms):
                     touch_irq()
             else:
                 ctx.pressed_n = 0
-        if t > timeout_ms:
+        stalled_ms = stalled_ms + PERIOD if drive.stalled() else 0
+        d, a = drive.distance(), ctx.odom.raw
+        if abs(d - last_d) + abs(a - last_a) < config.SETTLE_MIN_PROGRESS:
+            still_ms += PERIOD
+        else:
+            still_ms = 0
+            last_d, last_a = d, a
+        why = None
+        if sw.time() > timeout_ms:
+            why = "timeout"
+        elif stalled_ms >= config.STALL_MS:
+            why = "stalled"
+        elif still_ms >= config.STALL_MS:
+            why = "no progress"
+        if why is not None:
             drive.brake()
-            ev("move timeout")
-            break
+            ev("move " + why)
+            await odom_update()
+            return False
     await odom_update()
+    return True
 
 
 async def straight(mm):
     await odom_update()
     drive.straight(mm, wait=False)
-    await _settle(2000 + abs(mm) * 25)
+    ok = await _settle(2000 + abs(mm) * 25)
     if ctx.white_backoff is not None:
         ctx.white_backoff = max(0.0, ctx.white_backoff - mm)
+    return ok
 
 
 async def rotate(deg):
+    """In-place turn. Returns True when the encoders confirm the commanded
+    angle. In v3 modes a failed turn raises TurnFailed (braked) so that no
+    caller can drive on as if the heading had been reached."""
     if ctx.carrying:
         ctx.carry_inplace_turns += 1
         raise AssertionError("in-place turn while carrying")
@@ -676,14 +711,27 @@ async def rotate(deg):
     if abs(deg) < max(10.0, 2.0 * abs(bias)):
         bias = 0.0
     raw = (deg - bias) / ctx.odom.k if grid else deg
-    start = ctx.odom.raw if bias else 0.0
+    start = ctx.odom.raw
     drive.turn(raw, wait=False)
+    done = False
     try:
-        await _settle(2000 + abs(deg) * 25)
+        done = await _settle(2000 + abs(deg) * 25)
     finally:
         if bias:
             fraction = min(1.0, abs(ctx.odom.raw - start) / abs(raw))
             ctx.odom.correct_heading(fraction * bias)
+    got = ctx.odom.raw - start
+    if done and abs(got - raw) <= config.TURN_VERIFY_TOL_DEG:
+        return True
+    drive.brake()
+    ctx.turn_fails += 1
+    ev("turn FAILED: {:.0f} of {:.0f} raw deg ({})".format(
+        got, raw, "settled" if done else "not settled"))
+    if ctx.v3:
+        if ctx.turn_fails >= config.TURN_FAIL_LIMIT:
+            raise Abort("turn failed {} times".format(ctx.turn_fails))
+        raise TurnFailed()
+    return False
 
 
 async def unstall():
@@ -2767,6 +2815,17 @@ async def grid_straight(mm, speed=None):
     return d
 
 
+def turn_failed(target):
+    """Review #2: the turn did not reach `target`. Report it like a blocked
+    turn so every caller re-plans instead of translating on a wrong heading."""
+    drive.brake()
+    ev("turn: failed h {:.0f} -> {:.0f} phase {}".format(ctx.odom.heading, target, ctx.phase))
+    ctx.turn_blocks += 1
+    ctx.turn_block_rule = "turn did not reach the target heading"
+    flush_log()
+    return "blocked"
+
+
 async def grid_turn_to(target):
     """In-place turn that keeps the plow front inside the lines: tries both
     directions, backs off in small steps when neither is clear."""
@@ -2774,7 +2833,10 @@ async def grid_turn_to(target):
         return await grid_carry_arc(target)
     if ctx.arena is None:
         ctx.white_backoff = None
-        await rotate(wrap180(target - ctx.odom.heading))
+        try:
+            await rotate(wrap180(target - ctx.odom.heading))
+        except TurnFailed:
+            return turn_failed(target)
         return "ok"
     allow = config.GRID_ROT_OVERHANG_MM
     P = ctx.tyre_pt
@@ -2796,8 +2858,13 @@ async def grid_turn_to(target):
         for cand in (d, alt):
             if turn_ok(h, cand, allow):
                 ctx.white_backoff = None
-                await rotate(cand)
+                try:
+                    await rotate(cand)
+                except TurnFailed:
+                    return turn_failed(target)
                 flush_log()
+                if abs(wrap180(target - ctx.odom.heading)) > config.TURN_VERIFY_TOL_DEG:
+                    return turn_failed(target)
                 return "ok"
         if (config.GRID_FORWARD_TURN_CLEARANCE and ctx.localized and not tried_forward
                 and not ctx.captured):
@@ -4547,9 +4614,19 @@ async def run_grid(mode):
                     raise TouchInterrupt()
                 if r != "edge":
                     ev("seek retry with a new heading")
-                    await rotate(random.randint(90, 180) * rand_sign())
+                    try:
+                        await rotate(random.randint(90, 180) * rand_sign())
+                    except TurnFailed:
+                        # Nothing is planned on this heading yet; the next seek is
+                        # sensor-guarded and TURN_FAIL_LIMIT bounds the retries.
+                        pass
                     continue
-                r = await grid_localize()
+                try:
+                    r = await grid_localize()
+                except TurnFailed:
+                    # Review #2: a localization turn jammed. Re-anchor through the
+                    # fenced retreat + fresh localization below, never drive on.
+                    r = "fail"
                 if r == "capture":
                     raise TouchInterrupt()
                 if r == "unsafe":
@@ -4792,6 +4869,8 @@ async def main():
         result = await run_mode(config.MISSION_MODE)
     except Abort as e:
         result = "ABORT " + repr(e.args)
+    except TurnFailed:
+        result = "ABORT turn failed"
     finally:
         # Any exception (also unexpected ones): the motors stop first.
         drive.brake()
