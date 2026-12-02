@@ -239,6 +239,7 @@ class Sim:
         # N(0, turn_slip_sd)，真实转角 = 编码器转角 × (1 + 误差)。默认 0（旧测试不变）。
         self.turn_slip_sd = turn_slip_sd
         self.turn_slip = 0.0
+        self.turn_commands = 0
         self.lab_turns = lab_turns
         self.turn_bias = (LAB_TURN_BIAS_DEG if lab_turns else 0.0) if turn_bias is None else turn_bias
         self.right_gain = right_gain
@@ -356,6 +357,7 @@ class Sim:
         self.man = {"kind": "d", "start": self.dist_acc, "target": mm, "speed": abs(speed)}
 
     def cmd_turn(self, deg, rate, turn_accel=None):
+        self.turn_commands += 1
         slip = self._slip_rng.gauss(0, self.turn_slip_sd) if self.turn_slip_sd else 0.0
         if self.lab_turns:
             slip += 103.7 / effective_turn_axle(rate) - 1.0

@@ -47,9 +47,9 @@ from pybricks.parameters import Color
 from pybricks.tools import StopWatch, run_task, wait
 
 try:
-    from umath import atan2, cos, pi, sin, sqrt
+    from umath import atan2, ceil, cos, pi, sin, sqrt
 except ImportError:
-    from math import atan2, cos, pi, sin, sqrt
+    from math import atan2, ceil, cos, pi, sin, sqrt
 
 def hypot(x, y):
     return sqrt(x*x + y*y)
@@ -280,9 +280,13 @@ async def odom_update():
             ctx.retreat_used = max(0.0, ctx.retreat_used + previous - distance)
         ctx.last_motion_distance = distance
     ctx.odom.update(distance, await read_heading())
-    if getattr(ctx, "grid_log", False) and ctx.now() >= ctx.next_pose:
+    grid_log = getattr(ctx, "grid_log", False)
+    map_coverage = config.GRID_COVERAGE_ORDER and getattr(ctx, "grid", False)
+    if (grid_log or map_coverage) and ctx.now() >= ctx.next_pose:
         ctx.next_pose = ctx.now() + config.POSE_LOG_MS
-        log_pose()
+        if grid_log:
+            log_pose()
+        mark_coverage()
 
 
 def ahead(x, y, heading, d, lat=0.0):
@@ -2566,7 +2570,6 @@ def log_pose():
         return
     X, Y = frame_xy(o.x, o.y)
     emit("POSE", t, X, Y, frame_heading(o.heading))
-    mark_coverage()
 
 
 def log_arena():
@@ -3397,6 +3400,26 @@ def log_lane(F, G, gs, off, end_side):
     emit("LANE", ctx.lane_n, pts[0][0], pts[0][1], pts[1][0], pts[1][1])
 
 
+def grid_lane_shift(G, gs, off):
+    """Heading and signed distance for the guarded lateral part of a lane entry."""
+    a = ctx.arena
+    cur = a.offset(G, gs, ctx.odom.x, ctx.odom.y)
+    delta = off - cur
+    if abs(delta) <= 8.0:
+        return None, 0.0
+    heading = a.heading(G, 1 - gs) if delta > 0 else a.heading(G, gs)
+    dest_room = a.size(G) - off if delta > 0 else off
+    near = config.GRID_EDGE_ENTRY_MM
+    if dest_room >= near:
+        return heading, abs(delta)
+    distance = abs(delta) - (near - dest_room)
+    if distance <= 0.0:
+        return None, 0.0
+    if abs(delta) <= config.GRID_REV_MAX_MM:
+        return wrap180(heading + 180.0), -distance
+    return heading, distance
+
+
 async def grid_goto_lane(F, G, gs, off, end_side):
     """Move to lane offset `off` (from wall (G, gs)) and face wall (F, end_side).
 
@@ -3409,30 +3432,14 @@ async def grid_goto_lane(F, G, gs, off, end_side):
     a = ctx.arena
     ctx.phase = "lane_change"
     cur = a.offset(G, gs, ctx.odom.x, ctx.odom.y)
-    delta = off - cur
     ev("goto lane: cur {:.0f} -> {:.0f}".format(cur, off))
-    if abs(delta) > 8.0:
-        h_move = a.heading(G, 1 - gs) if delta > 0 else a.heading(G, gs)
-        dest_room = (a.size(G) - off) if delta > 0 else off
-        near = config.GRID_EDGE_ENTRY_MM
-        if dest_room >= near:
-            if await grid_turn_to(h_move) == "blocked":
-                return "blocked"
-            await grid_straight(abs(delta))
-        else:
-            fwd = abs(delta) - (near - dest_room)
-            if fwd > config.GRID_REV_MAX_MM or (fwd > 0 and abs(delta) > config.GRID_REV_MAX_MM):
-                if await grid_turn_to(h_move) == "blocked":
-                    return "blocked"
-                await grid_straight(fwd)
-            elif fwd > 0:
-                # Short step next to a wall (lane change): reverse, rear first,
-                # never closer than GRID_EDGE_ENTRY_MM.
-                if await grid_turn_to(wrap180(h_move + 180.0)) == "blocked":
-                    return "blocked"
-                await grid_straight(-fwd)
-        if ctx.captured:
-            return "capture"
+    heading, distance = grid_lane_shift(G, gs, off)
+    if heading is not None:
+        if await grid_turn_to(heading) == "blocked":
+            return "blocked"
+        await grid_straight(distance)
+    if abs(off - cur) > 8.0 and ctx.captured:
+        return "capture"
     if await grid_turn_to(a.heading(F, end_side)) == "blocked":
         return "blocked"
     return "ok"
@@ -3760,8 +3767,73 @@ async def line_on_wall(k, side):
     return seen
 
 
-async def grid_lanes(F, G, gs, end_side):
-    """Boustrophedon: lanes travel along family F, offsets from wall (G, gs)."""
+def grid_lane_offsets(width, coarse):
+    edge = config.GRID_EDGE_OFFSET_MM
+    span = max(0.0, width - 2.0 * edge)
+    spacing = config.GRID_LANE_SPACING_MM
+    if coarse and span > 0.0:
+        # Contact can start up to one tyre radius beyond either lip. Cap the
+        # pitch so the midpoint fill is at least as dense as the normal sweep.
+        pitch = min(config.PLOW_MOUTH_MM + config.TIRE_DIAMETER_MM, 2.0 * spacing)
+        intervals = max(1, ceil(span / pitch))
+        step = span / intervals
+        wide = [edge + i * step for i in range(intervals + 1)]
+        fill = [edge + (i + 0.5) * step for i in range(intervals - 1, -1, -1)]
+        return wide + fill
+    offsets = [min(edge + i * spacing, width - edge) for i in range(ceil(span / spacing) + 1)]
+    if len(offsets) > 1 and offsets[-1] <= offsets[-2] + 5.0:
+        offsets.pop()
+    return offsets
+
+
+def grid_turn_seconds(source, target):
+    angle = abs(wrap180(target - source))
+    rate, accel = config.TURN_RATE, config.TURN_ACCEL
+    if angle < 1.0:
+        return 0.0
+    if angle < rate * rate / accel:
+        return 2.0 * sqrt(angle / accel)
+    return angle / rate + rate / accel
+
+
+def grid_lane_coverage_rate(F, G, gs, off, end_side):
+    a = ctx.arena
+    o = ctx.odom
+    along = a.coord(F, o.x, o.y)
+    direction = 1.0 if end_side == 1 else -1.0
+    fence = config.PLOW_FRONT_MM + config.GEOFENCE_MARGIN_MM
+    travel = direction * (a.limits(F)[end_side] - along) - fence
+    if travel <= 0.0:
+        return 0.0
+    start = along + direction * config.OBJ_LEAD_MM
+    end = start + direction * travel
+    # Match the estimated seat strip recorded by mark_coverage().
+    x0, y0 = frame_xy(*point_at(G, gs, start, off - 40.0))
+    x1, y1 = frame_xy(*point_at(G, gs, end, off + 40.0))
+    seen, total = ctx.cover.count(min(x0, x1), max(x0, x1), min(y0, y1), max(y0, y1))
+    heading, shift = grid_lane_shift(G, gs, off)
+    lane_heading = a.heading(F, end_side)
+    seconds = (travel + abs(shift)) / config.SWEEP_SPEED
+    if heading is None:
+        seconds += grid_turn_seconds(o.heading, lane_heading)
+    else:
+        seconds += grid_turn_seconds(o.heading, heading) + grid_turn_seconds(heading, lane_heading)
+    return (total - seen) * ctx.cover.cell ** 2 / seconds
+
+
+def grid_next_lane(F, G, gs, pending, end_side):
+    goal = marker_center() if config.GRID_GOAL_ANCHOR_ORDER else None
+    if goal is not None:
+        goal_off = ctx.arena.offset(G, gs, goal[0], goal[1])
+        cur = ctx.arena.offset(G, gs, ctx.odom.x, ctx.odom.y)
+        return min(pending, key=lambda off: (abs(off - goal_off), abs(off - cur)))
+    if config.GRID_COVERAGE_ORDER:
+        return max(pending, key=lambda off: grid_lane_coverage_rate(F, G, gs, off, end_side))
+    return pending[0]
+
+
+async def grid_lanes(F, G, gs, end_side, coarse=False):
+    """Search a pass along family F, with lane offsets from wall (G, gs)."""
     a = ctx.arena
     s = config.GRID_LANE_SPACING_MM
     o0 = config.GRID_EDGE_OFFSET_MM
@@ -3769,13 +3841,18 @@ async def grid_lanes(F, G, gs, end_side):
     last = None
     blocked = 0
     tried_anchor = False
+    pending = None
+    if coarse or config.GRID_COVERAGE_ORDER or config.GRID_GOAL_ANCHOR_ORDER:
+        pending = grid_lane_offsets(a.size(G), coarse)
     while True:
-        D = a.size(G)
-        off = o0 + k * s
-        if off > D - o0:
-            off = D - o0
-        if last is not None and off <= last + 5.0:
-            return "done"
+        if pending is None:
+            off = min(o0 + k * s, a.size(G) - o0)
+            if last is not None and off <= last + 5.0:
+                return "done"
+        else:
+            if not pending:
+                return "done"
+            off = grid_next_lane(F, G, gs, pending, end_side)
         try:
             r = await grid_goto_lane(F, G, gs, off, end_side)
             if r == "blocked" and config.GRID_INBOARD_LANE_ENTRY:
@@ -3817,6 +3894,8 @@ async def grid_lanes(F, G, gs, end_side):
         if ctx.replan:
             ctx.replan = False
             return "replan"
+        if pending is not None:
+            pending.remove(off)
         last = off
         k += 1
         end_side = 1 - end_side
@@ -3827,8 +3906,9 @@ async def grid_sweep(pass_no):
     the long axis (fewer lane changes); first_wall: lanes parallel to W1.
     Odd passes turn the lanes 90 degrees (fills lane-end gaps)."""
     a = ctx.arena
-    if config.LANE_PLAN == "long_axis":
-        F = 0 if a.size(0) >= a.size(1) else 1
+    if config.GRID_SHORT_AXIS_FIRST or config.LANE_PLAN == "long_axis":
+        long_axis = 0 if a.size(0) >= a.size(1) else 1
+        F = 1 - long_axis if config.GRID_SHORT_AXIS_FIRST else long_axis
     else:
         F = 1
     if pass_no % 2 == 1:
@@ -3837,7 +3917,7 @@ async def grid_sweep(pass_no):
     x, y = ctx.odom.x, ctx.odom.y
     gs = 0 if a.offset(G, 0, x, y) < a.offset(G, 1, x, y) else 1
     end_side = 1 if a.offset(F, 0, x, y) < a.offset(F, 1, x, y) else 0
-    return await grid_lanes(F, G, gs, end_side)
+    return await grid_lanes(F, G, gs, end_side, coarse=config.GRID_COARSE_TO_FINE and pass_no == 0)
 
 
 # ---------------------------------------------------------- carrying

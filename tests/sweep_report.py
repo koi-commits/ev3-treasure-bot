@@ -14,12 +14,13 @@ also draws a wheel-diameter and an axle-track calibration error, each uniform in
 turn, and a heading random walk of 0.5 deg per sqrt(100 mm) while pushing the tyre
 (round-3 default noise). --odo-scale fixes both scale errors instead.
 
-Ground truth only (the controller never sees it):
+Report metrics (simulator observations):
   delivered      tyre centre on the inside part of the paper and not out
   pushed_out     tyre centre beyond the outer edge of the white line
   never_touched  robot never moved the tyre at all
   robot_out      both wheels beyond the white line at the same instant
-  time           median mission time (all runs / delivered runs)
+  time           mission duration, with capture timed at the first debounced apex touch
+  turns          number of in-place turn commands
 KEY=VALUE overrides src/config.py (python literal), e.g. LANE_SPACING_MM=80.
 """
 import argparse
@@ -190,7 +191,9 @@ def run_one(args, arena=LAB_ARENA, lab_calibration=True):
              never_touched="first_push_t" not in o,
              sweep_stop_rule=getattr(mission, "sweep_stop_rule", None),
              seated="captured_t" in o, end_phase=end_phase, robot_out=bool(s.robot_out), wheel_beyond=bool(s.wheel_max_out > s.band),
-             t=s.t / 1000.0, coverage=diag.result()["coverage"],
+             t=s.t / 1000.0, turns=s.turn_commands,
+             capture_t=None if diag.first_capture_ms is None else diag.first_capture_ms / 1000.0,
+             coverage=diag.result()["coverage"],
              coverage_grid=diag.result()["coverage_grid"],
              path_sig=hash(tuple(track)),
              robot_out_phase=diag.robot_out_phase,
@@ -219,11 +222,16 @@ def summarize(runs):
     k = lambda key: sum(1 for r in runs if r[key])
     ts = sorted(r["t"] for r in runs)
     td = sorted(r["t"] for r in runs if r["delivered"])
+    captures = sorted(r["capture_t"] for r in runs if r["capture_t"] is not None)
     med = lambda v: v[len(v) // 2] if v else float("nan")
     return dict(n=n, delivered=k("delivered"), pushed_out=k("pushed_out"),
                 never_touched=k("never_touched"), robot_out=k("robot_out"),
                 wheel_beyond=k("wheel_beyond"),
                 median_t=med(ts), median_t_delivered=med(td),
+                captured=len(captures), mean_capture_t=sum(captures) / len(captures) if captures else None,
+                p90_capture_t=captures[math.ceil(0.9 * len(captures)) - 1] if captures else None,
+                mean_t=sum(ts) / n if n else None,
+                mean_turns=sum(r["turns"] for r in runs) / n if n else None,
                 coverage=sum(r["coverage"] for r in runs) / n if n else 0.0)
 
 
@@ -360,6 +368,16 @@ def table(summaries):
     return "\n".join(lines)
 
 
+def timing_table(summaries):
+    lines = ["| placement | captures | mean capture (s) | p90 capture (s) | mean total (s) | mean turns |",
+             "|---|---:|---:|---:|---:|---:|"]
+    for name, s in summaries:
+        values = (s[key] for key in ("mean_capture_t", "p90_capture_t", "mean_t", "mean_turns"))
+        lines.append("| %s | %d | %s |" % (
+            name, s["captured"], " | ".join("-" if value is None else "%.1f" % value for value in values)))
+    return "\n".join(lines)
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--seeds", type=int, default=50)
@@ -400,6 +418,8 @@ def main():
     sums = [(p, summarize([r for r in runs if r["placement"] == p])) for p in places]
     sums.append(("all", summarize(runs)))
     print(table(sums))
+    print()
+    print(timing_table(sums))
     print()
     print(breakdown(runs, places))
     print()

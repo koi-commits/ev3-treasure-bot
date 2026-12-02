@@ -553,6 +553,10 @@ TURN_BIAS_DIR = "cw"            # Provisional. Measure the residual with probe_t
 GRID_REPLAN_BLOCKED_LANES = False     # Trial: retry from a line and keep searching for the paper.
 GRID_FORWARD_TURN_CLEARANCE = False  # Try a sensor-guarded forward step before a blocked turn.
 GRID_INBOARD_LANE_ENTRY = False      # Retry a blocked lateral entry from an inset waypoint.
+GRID_COVERAGE_ORDER = False          # Prefer estimated unseen area per second.
+GRID_COARSE_TO_FINE = False          # Sweep wide lanes before filling their gaps.
+GRID_GOAL_ANCHOR_ORDER = False       # Prefer lanes nearer an observed red goal.
+GRID_SHORT_AXIS_FIRST = False       # Reverse the order of the two sweep axes.
 
 
 LAB_PROFILE = "lab1203"

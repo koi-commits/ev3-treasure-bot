@@ -13,6 +13,7 @@ class Diagnostics:
         self.wheel_phase = "startup"
         self.robot_out_phase = None
         self.carry_inplace_turns = 0
+        self.first_capture_ms = None
         self.th0 = None                 # true start heading (rad); odometry heading 0 = start
         self.heading_err_deliver = None # odometry - true heading (deg), last value in "deliver"
         self.heading_err_max = 0.0
@@ -28,6 +29,8 @@ class Diagnostics:
         if sim.robot_out and self.robot_out_phase is None:
             self.robot_out_phase = phase
         self.carry_inplace_turns = getattr(ctx, "carry_inplace_turns", 0)
+        if self.first_capture_ms is None and getattr(ctx, "captured", False):
+            self.first_capture_ms = sim.t - (ctx.now() - ctx.last_press)
         if self.th0 is None:
             self.th0 = sim.th
         odom = getattr(ctx, "odom", None)
