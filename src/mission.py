@@ -4123,6 +4123,11 @@ async def grid_release(back=None):
     return moved
 
 
+def release_clearance():
+    """Reverse needed after a push before the plow front is clear of the tyre."""
+    return config.PLOW_FRONT_MM - config.OBJ_LEAD_MM + config.TIRE_RADIUS_MM + 10.0
+
+
 async def grid_release_delivered():
     """Review #5: leave a delivered tyre with the guarded grid reverse (rear
     clearance, footprint, blind-retreat limit) instead of a fixed straight(),
@@ -4132,7 +4137,7 @@ async def grid_release_delivered():
     ev3.light.on(Color.GREEN)
     ev3.speaker.beep(1500, 300)
     moved = await grid_release(config.FINISH_BACK_MM)
-    need = config.PLOW_FRONT_MM - config.OBJ_LEAD_MM + config.TIRE_RADIUS_MM + 10.0
+    need = release_clearance()
     if moved < need:
         drive.brake()
         ev("release: retreat {:.0f} mm < {:.0f} mm needed, stop".format(moved, need))
@@ -4433,7 +4438,9 @@ async def grid_aligned_deliver():
     red_late = ctx.push_red_d is not None and abs(drive.distance() - ctx.push_red_d) <= 60.0
     if not await grid_release_delivered():
         return "release_blocked"
-    ok = red_late or await confirm_tyre(P)
+    ok = True if red_late else await confirm_tyre(P)
+    if ok == "blocked":
+        return "release_blocked"
     if not ok:
         ev("delivery not confirmed")
         return "unconfirmed"
@@ -4492,9 +4499,16 @@ async def confirm_tyre(P):
         drive.drive(config.GRID_SEAT_SPEED, 0)
         await wait(PERIOD)
     drive.brake()
-    await straight(-config.FINISH_BACK_MM)
-    ctx.captured = False
-    ctx.pressed_n = 0
+    # Re-review #4: leave with the guarded grid reverse. The plow must clear the
+    # tyre again: the full release distance after a touch, else the creep.
+    touched = ctx.pressed_n > 0
+    creep = abs(drive.distance() - d0)
+    need = release_clearance() if touched else min(release_clearance(), creep)
+    moved = await grid_release(config.FINISH_BACK_MM)
+    if moved < need - config.BACKOFF_TOL_MM:
+        drive.brake()
+        ev("confirm: retreat {:.0f} mm < {:.0f} mm needed, stop".format(moved, need))
+        return "blocked"
     return ok
 
 

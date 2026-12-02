@@ -431,7 +431,7 @@ class GuardedReleaseTests(unittest.TestCase):
 
         cfg = NS(FINISH_BACK_MM=150, GRID_RELEASE_BACK_MM=130.0, PLOW_FRONT_MM=150.0,
                  OBJ_LEAD_MM=120.0, TIRE_RADIUS_MM=33.5)
-        env = mission_functions("grid_release", "grid_release_delivered", ctx=ctx, config=cfg,
+        env = mission_functions("grid_release", "grid_release_delivered", "release_clearance", ctx=ctx, config=cfg,
                                 grid_straight=grid_straight, straight=straight,
                                 drive=NS(brake=lambda: calls.append("brake")),
                                 ev3=NS(light=NS(on=lambda c: None), speaker=NS(beep=lambda *a: None)),
@@ -632,3 +632,64 @@ class CalibrationRevisionTests(unittest.TestCase):
         out, s = self.run_mission(s, USE_TOUCH=False)
         self.assertIn("USE_TOUCH is False", out)
         self.stationary(s)
+
+
+# ------------------------------------------------------------------ R4
+class ConfirmReverseTests(unittest.TestCase):
+    """Re-review #4 (review #5 remainder): confirm_tyre() left the tyre with an
+    unguarded 150 mm straight() after its forward creep."""
+
+    def env(self, retreat, touch_after_ticks=2, line=False):
+        calls = []
+        st = NS(d=0.0, n=0)
+        ctx = NS(odom=NS(bearing_to=lambda x, y: (0.0, 300.0)), captured=True, pressed_n=0,
+                 carrying=False)
+
+        async def tick():
+            st.n += 1
+            st.d += 2.0
+            if st.n >= touch_after_ticks:
+                ctx.pressed_n = 1
+            return NS(white=line)
+
+        async def wait(ms):
+            pass
+
+        async def grid_release(back=None):
+            calls.append(("grid_release", back))
+            ctx.pressed_n = 0
+            return retreat
+
+        async def straight(mm):
+            calls.append(("unguarded straight", mm))
+            return True
+
+        cfg = NS(OBJ_LEAD_MM=120.0, GRID_CONFIRM_TOL_MM=25.0, GRID_SEAT_SPEED=30.0,
+                 FINISH_BACK_MM=150, PLOW_FRONT_MM=150.0, TIRE_RADIUS_MM=33.5, BACKOFF_TOL_MM=3.0)
+        env = mission_functions("confirm_tyre", "release_clearance", ctx=ctx, config=cfg,
+                                tick=tick, wait=wait, grid_release=grid_release, straight=straight,
+                                seat_point=lambda: (300.0, 0.0), hypot=math.hypot, PERIOD=50,
+                                is_boundary=lambda s: s.white,
+                                drive=NS(distance=lambda: st.d, drive=lambda v, w: None,
+                                         brake=lambda: calls.append(("brake",))),
+                                ev=lambda *a: calls.append(("ev",) + a))
+        return env, calls
+
+    def test_confirmation_reverse_is_guarded(self):
+        env, calls = self.env(retreat=150.0)
+        r = asyncio.run(env["confirm_tyre"]((300.0, 0.0)))
+        self.assertTrue(r)
+        self.assertIn(("grid_release", 150), calls)
+        self.assertFalse([c for c in calls if c[0] == "unguarded straight"])
+
+    def test_blocked_confirmation_reverse_stops(self):
+        env, calls = self.env(retreat=10.0)
+        r = asyncio.run(env["confirm_tyre"]((300.0, 0.0)))
+        self.assertEqual(r, "blocked")
+        self.assertFalse([c for c in calls if c[0] == "unguarded straight"])
+
+    def test_no_creep_needs_no_retreat(self):
+        # The creep stopped on a line at once and never touched: nothing to clear.
+        env, calls = self.env(retreat=0.0, touch_after_ticks=99, line=True)
+        r = asyncio.run(env["confirm_tyre"]((300.0, 0.0)))
+        self.assertIs(r, False)
