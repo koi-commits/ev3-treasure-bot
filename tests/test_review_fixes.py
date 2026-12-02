@@ -269,3 +269,26 @@ class FreshStartPressTests(unittest.TestCase):
         out, s = self.run_mission([(0, 2000), (3000, 3200)], 6000)
         self.assertGreater(abs(s.dist_acc) + abs(s.ang_acc), 1.0)
 
+
+# ------------------------------------------------------------------ #3
+class StartupReverseTests(unittest.TestCase):
+    """Review #3: start_check() reversed off a start line with no local
+    deadline and ignored the stall count: a jammed reverse stayed commanded
+    until MISSION_MAX_MS (15 min) or CENTER."""
+
+    START_ON_LINE = (1050.0, 365.0, 0.0)     # left/right spots at x = 1117: on the line
+
+    def test_jammed_startup_reverse_brakes_and_aborts(self):
+        out, s, trace = lab_run(0, start=self.START_ON_LINE, jam_reverse=(0.0, 1e9), max_ms=60000)
+        self.assertIn("start on white -> back", out)
+        self.assertNotIn("(sim timeout)", out)
+        self.assertIn("result: ABORT ('startup reverse", out)
+        t_abort = event_time(out, "start reverse")
+        self.assertLess(t_abort, 5000)
+        self.assertLess(path_after(trace, 0.0), 5.0)
+        self.assertFalse(s.robot_out)
+
+    def test_clear_startup_reverse_still_runs(self):
+        out, s, trace = lab_run(0, start=self.START_ON_LINE, max_ms=20000)
+        self.assertIn("start on white -> back", out)
+        self.assertNotIn("start reverse", out)

@@ -801,20 +801,48 @@ async def drive_until(speed, max_mm, stop_on_finish=False, monitor=None, geofenc
 # -------------------------------------------------------------------
 async def start_check():
     """起步时光斑已压在白边上：直线倒车直到连续看到地面。
-    前提：车体中心放在深色场地内（摆放规则），倒车 = 光斑回到场内。"""
+    前提：车体中心放在深色场地内（摆放规则），倒车 = 光斑回到场内。
+    Review #3: the reverse has its own StopWatch deadline and stall /
+    no-progress checks; if the line cannot be cleared the robot brakes and the
+    start is aborted (v3 modes also abort when 200 mm did not clear it)."""
     s = await tick()
     if not is_boundary(s):
         return
     ev("start on white -> back")
     d0 = drive.distance()
     dark = 0
+    sw = StopWatch()
+    deadline = 2000 + config.START_BACK_MAX_MM * 1000 / config.SEEK_SPEED
+    last = d0
+    still = 0
+    why = None
     drive.drive(-config.SEEK_SPEED, 0)
     while abs(drive.distance() - d0) < config.START_BACK_MAX_MM and dark < 3:
         await wait(PERIOD)
         s = await tick()
         dark = 0 if is_boundary(s) else dark + 1
+        d = drive.distance()
+        if abs(d - last) < config.SETTLE_MIN_PROGRESS:
+            still += PERIOD
+        else:
+            still = 0
+            last = d
+        if sw.time() > deadline:
+            why = "timeout"
+        elif ctx.stall_ms >= config.STALL_MS:
+            why = "stalled"
+        elif still >= config.STALL_MS:
+            why = "no progress"
+        if why is not None:
+            break
     drive.brake()
+    if why is not None:
+        ev("start reverse " + why + " -> abort")
+        raise Abort("startup reverse " + why)
     if dark < 3:
+        if ctx.v3:
+            ev("start reverse: line not cleared -> abort")
+            raise Abort("startup line not cleared")
         ev("still white: turn 180")
         await rotate(180)
     else:
