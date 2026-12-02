@@ -29,6 +29,13 @@ async def wait_for_button(ev3, button=Button.RIGHT, prompt="RIGHT = next"):
     ev3.light.on(Color.GREEN)
 
 
+async def wait_for_motion(ev3, prompt):
+    """Require a fresh RIGHT press before a probe starts a motor command."""
+    while Button.RIGHT in ev3.buttons.pressed():
+        await wait(20)
+    await wait_for_button(ev3, prompt=prompt)
+
+
 async def wait_button_or_timeout(ev3, timeout_ms=5000,
                                  button=Button.RIGHT, prompt=None):
     """等按键；超时自动继续。返回 True 表示是按键触发。

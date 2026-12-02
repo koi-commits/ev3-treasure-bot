@@ -181,6 +181,8 @@ SENSE_MODE = "reflection"      # bring-up 默认：换底盘后 SIGNATURES 已�
 # 注意：白线外侧是浅黄色木地板，rgb≈(56,47,37) 与白线几乎同色 -> 在 rgb 模式下
 # 两者都算 "white"，对沿边巡线有利（越界一定看得见），但不能用颜色区分"线"与"场外"。
 RGB_EDGE_BRIGHT = 25.0          # [TBD - invalidated by chassis rebuild 2026-11-17] floor/white 中点（旧底盘）
+RIGHT_RGB_EDGE_BRIGHT = None    # Fill from RGB calibration of S4.
+RIGHT_SIGNATURES = None         # Fill from calibrate_marker.py with CALIBRATION_SPOT = "right".
 MARKER_CONFIRM = 2              # 色标须连续 2 个样本（100 ms）同类才确认。
                                 # 2026-11-10 实机：原值 3 时，60 mm/s 掠过色标只有 1-2 个样本，
                                 # 明明"扫到了红色"却不停车（日志里有多次孤立的 lab=finish）。

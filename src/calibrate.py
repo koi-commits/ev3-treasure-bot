@@ -1,5 +1,5 @@
 r"""
-calibrate.py — 颜色标定：黑面 / 白面反射率，算出边界阈值。
+calibrate.py — 黑面和白面颜色标定。lab1203 同时读取两侧 RGB；反射模式只标定左侧。
 
     pbrun.cmd src\calibrate.py
 
@@ -12,8 +12,9 @@ calibrate.py — 颜色标定：黑面 / 白面反射率，算出边界阈值。
 """
 
 import config
+from calib import analyze
 from common import log
-from hardware import color, ev3
+from hardware import color, color_right, ev3
 
 from pybricks.parameters import Button, Color
 from pybricks.tools import run_task, wait
@@ -45,9 +46,38 @@ async def sample_block(tag, n):
     return avg, lo, hi
 
 
+async def calibrate_rgb():
+    if color_right is None:
+        log(ev3, "S4 unavailable. Check wiring before lab calibration.")
+        return
+    left, right = {}, {}
+    for surface in ("floor", "white"):
+        await wait_right("Both spots on " + surface.upper() + ", press RIGHT")
+        left[surface], right[surface] = [], []
+        for _ in range(config.CAL_SAMPLES):
+            left[surface].append(await color.rgb())
+            right[surface].append(await color_right.rgb())
+            await wait(config.SAMPLE_PERIOD_MS)
+    passed = True
+    for side, key, samples in (("S3", "RGB_EDGE_BRIGHT", left),
+                               ("S4", "RIGHT_RGB_EDGE_BRIGHT", right)):
+        report = analyze(samples)
+        print(side, "RESULT", "PASS" if report["ok"] else "FAIL")
+        print(side, "floor", samples["floor"], "white", samples["white"])
+        if report["ok"]:
+            print("{} = {:.1f}".format(key, report["rgb_edge_bright"]))
+        else:
+            print(report["problems"])
+            passed = False
+    log(ev3, "RGB PASS" if passed else "RGB FAIL")
+
+
 async def main():
     ev3.screen.clear()
     log(ev3, "CALIBRATE")
+    if config.SENSE_MODE == "rgb":
+        await calibrate_rgb()
+        return
     log(ev3, "1 black, 2 white")
 
     await wait_right("put on BLACK, press RIGHT")

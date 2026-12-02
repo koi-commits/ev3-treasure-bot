@@ -35,10 +35,8 @@ class Sample:
         self.right = None      # 右传感器的 Sample（没有右传感器时 None）
 
 
-def build_classifier():
-    sigs = []
-    for name in config.SIGNATURES:
-        sigs.append(signature_from_dict(name, config.SIGNATURES[name]))
+def build_classifier(signatures):
+    sigs = [signature_from_dict(name, value) for name, value in signatures.items()]
     return BoxClassifier(sigs) if sigs else None
 
 
@@ -50,11 +48,18 @@ class Sensing:
         self.refl_thr = config.edge_threshold()
         self.refl_thr_right = config.edge_threshold(right=True)
         self.rgb_thr = config.RGB_EDGE_BRIGHT
-        self.clf = build_classifier()
+        self.clf = build_classifier(config.SIGNATURES)
+        self.rgb_thr_right = (self.rgb_thr if config.RIGHT_RGB_EDGE_BRIGHT is None
+                              else config.RIGHT_RGB_EDGE_BRIGHT)
+        right_signatures = config.RIGHT_SIGNATURES
+        self.clf_right = self.clf if right_signatures is None else build_classifier(right_signatures)
         self.markers = tuple(n for n in config.SIGNATURES if n not in ("floor", "white"))
+        self.markers_right = self.markers if right_signatures is None else tuple(
+            n for n in right_signatures if n not in ("floor", "white"))
         self.debounce = Debounce(config.MARKER_CONFIRM)
         self.debounce_r = Debounce(config.MARKER_CONFIRM)
-        self.marker_enabled = self.mode in ("rgb", "dual") and len(self.markers) > 0
+        self.marker_enabled = self.mode in ("rgb", "dual") and bool(
+            self.markers or (self.color_right is not None and self.markers_right))
         self.red_rule = config.RED_RULE if self.mode in ("rgb", "dual") else None
         if self.mode in ("rgb", "dual") and self.clf is None and self.rgb_thr is None:
             raise ValueError("SENSE_MODE needs calibrate_marker.py results in config")
@@ -65,9 +70,11 @@ class Sensing:
             2 if self.color_right is not None else 1)
 
     async def read(self):
-        s = await self._read_one(self.color, self.debounce, self.refl_thr)
+        s = await self._read_one(self.color, self.debounce, self.refl_thr,
+                                 self.clf, self.rgb_thr, self.markers)
         if self.color_right is not None:
-            s.right = await self._read_one(self.color_right, self.debounce_r, self.refl_thr_right)
+            s.right = await self._read_one(self.color_right, self.debounce_r, self.refl_thr_right,
+                                           self.clf_right, self.rgb_thr_right, self.markers_right)
             if s.marker is None and s.right.marker is not None:
                 s.marker = s.right.marker
                 s.marker_side = 1
@@ -77,7 +84,7 @@ class Sensing:
             s.marker_side = 0
         return s
 
-    async def _read_one(self, color, debounce, threshold):
+    async def _read_one(self, color, debounce, threshold, classifier, rgb_threshold, markers):
         s = Sample()
         if self.mode == "reflection":
             s.refl = await color.reflection()
@@ -91,22 +98,22 @@ class Sensing:
         f = features(s.rgb)
         s.bright = f[3]
 
-        if self.clf is not None:
-            s.label, _ = self.clf.classify(s.rgb)
+        if classifier is not None:
+            s.label, _ = classifier.classify(s.rgb)
 
         # 红色比例兜底：盒子没命中但明显偏红，也算终点色标（见 fsm.is_red 的实测依据）
         if s.label is None and self.red_rule is not None:
             if is_red(s.rgb, self.red_rule[0], self.red_rule[1], self.red_rule[2]):
                 s.label = config.FINISH_LABEL
 
-        is_marker = s.label in self.markers
+        is_marker = s.label in markers
         if self.mode == "dual":
             s.white = (s.refl > threshold) and not is_marker
         elif s.label == "white":
             s.white = True
-        elif s.label is None and self.rgb_thr is not None:
+        elif s.label is None and rgb_threshold is not None:
             # 未识别的样本：亮就当白边（安全侧）
-            s.white = s.bright > self.rgb_thr
+            s.white = s.bright > rgb_threshold
         else:
             s.white = False
 
