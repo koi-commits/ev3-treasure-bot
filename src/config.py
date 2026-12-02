@@ -487,6 +487,8 @@ SPIRAL_STEP_MM = 25.0           # 每 90° 半径增加这么多（每圈 100 mm
 SPIRAL_LEGS = 10
 # 日志（tools 侧的画图工具读这些行，格式见 docs/log-format.md）
 GRID_LOG = True
+SHOW_MINIMAP = False            # Grid mission state and arena on the EV3 screen
+BEEP_EVENTS = False             # Grid mission event tones
 POSE_LOG_MS = 200
 GRID_CELL_MM = 50
 GRID_SEAT_MM = 25.0             # 触碰后再直推这么多：让轮胎真正顶到挡板（仿真：只推 12 mm 时偏心轮胎没坐进去，一转弯就滑出）

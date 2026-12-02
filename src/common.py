@@ -18,9 +18,12 @@ def log(ev3, *args):
     ev3.screen.print(*args)
 
 
-async def wait_for_button(ev3, button=Button.RIGHT, prompt="RIGHT = next"):
+async def wait_for_button(ev3, button=Button.RIGHT, prompt="RIGHT = next", screen_prompt=True):
     """等待按下并松开某个按键。async，内部用 await wait()。"""
-    log(ev3, prompt)
+    if screen_prompt:
+        log(ev3, prompt)
+    else:
+        print(prompt)
     ev3.light.on(Color.ORANGE)
     while button not in ev3.buttons.pressed():
         await wait(20)
@@ -29,11 +32,11 @@ async def wait_for_button(ev3, button=Button.RIGHT, prompt="RIGHT = next"):
     ev3.light.on(Color.GREEN)
 
 
-async def wait_for_motion(ev3, prompt):
+async def wait_for_motion(ev3, prompt, screen_prompt=True):
     """Require a fresh RIGHT press before a probe starts a motor command."""
     while Button.RIGHT in ev3.buttons.pressed():
         await wait(20)
-    await wait_for_button(ev3, prompt=prompt)
+    await wait_for_button(ev3, prompt=prompt, screen_prompt=screen_prompt)
 
 
 async def wait_button_or_timeout(ev3, timeout_ms=5000,

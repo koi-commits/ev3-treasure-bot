@@ -205,6 +205,10 @@ class Sim:
         self.block_ms = 0.0
         self.light = None
         self.beeps = []
+        self.demo_frames = []
+        self.demo_lines = 0
+        self.demo_frame_cost_ms = 0
+        self.demo_io_ms = 0
         self.screen = []
         self.sensor_trace = []      # (t, sx, sy, surface_name)
         self.max_out = 0.0          # 传感器越出场地内部的最大距离（mm）
@@ -737,12 +741,61 @@ class Sim:
                     self.advance(5)
                 elif req[0] == "sleep":
                     self.advance(req[1])
+                elif req[0] == "multitask":
+                    self.run_with_presentation(*req[1])
                 else:
                     raise RuntimeError(req)
         except StopIteration:
             pass
         finally:
             coro.close()
+
+
+    def run_with_presentation(self, control, *presentation):
+        """Sample independent UI tasks at controller yield points without
+        splitting the controller's physics steps or adding sensor noise draws."""
+        tasks = dict.fromkeys(presentation, self.t)
+
+        def poll_presentation(now):
+            for task, due in list(tasks.items()):
+                if due > now:
+                    continue
+                try:
+                    request = task.send(None)
+                except StopIteration:
+                    del tasks[task]
+                    continue
+                tasks[task] = now + (5 if request is None else request[1])
+
+        try:
+            while True:
+                try:
+                    request = control.send(None)
+                except StopIteration:
+                    break
+                poll_presentation(self.t)
+                self.advance(5 if request is None else request[1])
+            # Reports describe the instant the controller returns. Let the
+            # presentation tasks finish on a braked copy of the terminal state.
+            from copy import copy
+            terminal = copy(self)
+            terminal.objects = [o.copy() for o in self.objects]
+            terminal.step_hook = None
+            terminal.max_ms = float("inf")
+            SIM_HOLDER.sim = terminal
+            try:
+                while tasks:
+                    poll_presentation(terminal.t)
+                    if tasks:
+                        terminal.advance(max(5, min(tasks.values()) - terminal.t))
+                self.demo_io_ms = terminal.demo_io_ms
+                self.demo_lines = terminal.demo_lines
+            finally:
+                SIM_HOLDER.sim = self
+        finally:
+            control.close()
+            for task in tasks:
+                task.close()
 
 
 def rect_arena_marker(W, H, where="right", side_mm=150.0, offset=0.0, along=None,

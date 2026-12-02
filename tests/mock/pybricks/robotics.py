@@ -55,7 +55,8 @@ class DriveBase:
 
     def state(self):
         s = self._sim()
-        return (s.odo_distance(), s.v, s.odo_angle(), s.w)
+        # A telemetry snapshot must not consume a noisy angle sample.
+        return (s.odo_distance(), s.v, s.ang_acc * s.ts, s.w)
 
     def reset(self, distance=0, angle=0):
         self._sim().cmd_reset(distance, angle)

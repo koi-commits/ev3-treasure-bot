@@ -30,5 +30,17 @@ def run_task(coro):
     SIM_HOLDER.sim.run(coro)
 
 
+class _Multitask:
+    def __init__(self, coros):
+        self.coros = coros
+
+    def __await__(self):
+        yield ("multitask", self.coros)
+
+    __iter__ = __await__
+
+
 async def multitask(*coros, race=False):
-    raise NotImplementedError("multitask not mocked")
+    if race:
+        raise NotImplementedError("multitask race not mocked")
+    await _Multitask(coros)
