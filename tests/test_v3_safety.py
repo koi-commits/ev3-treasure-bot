@@ -113,14 +113,25 @@ class ControllerSafetyTests(unittest.TestCase):
     def test_turn_makes_up_insufficient_white_backoff(self):
         events = []
         async def straight(mm):
+            # A completed reverse, credited like the real straight() does.
             events.append(("back", mm))
+            ctx.white_backoff -= mm
+            return True
         async def noop(*args):
             pass
-        env = mission_functions("rotate", ctx=NS(carrying=False, v3=True, white_backoff=30),
-            config=NS(AXLE_TRACK_MM=104), straight=straight, odom_update=noop,
-            _settle=noop, drive=NS(turn=lambda d,wait: events.append(("turn",d))))
+        ctx = NS(carrying=False, v3=True, white_backoff=30, odom=NS(raw=0.0, k=1.0), turn_fails=0)
+        async def settle(timeout_ms):
+            ctx.odom.raw += 90.0
+            return True
+        env = mission_functions("rotate", ctx=ctx,
+            config=NS(AXLE_TRACK_MM=104, TURN_RATE=90, TURN_ACCEL=200, TURN_VERIFY_TOL_DEG=4.0,
+                      BACKOFF_TOL_MM=3.0),
+            straight=straight, odom_update=noop,
+            _settle=settle, drive=NS(turn=lambda d,wait: events.append(("turn",d)), brake=lambda: None,
+                                  settings=lambda **kw: events.append(("settings", kw))))
         asyncio.run(env["rotate"](90))
-        self.assertEqual(events, [("back", -52), ("turn", 90)])
+        self.assertEqual(events, [("back", -52), ("settings", {"turn_rate": 90, "turn_acceleration": 200}),
+                                  ("turn", 90)])
 
     def test_gyro_alignment_waits_for_three_stable_samples(self):
         readings = iter([20, 5, 1, 0, -1])
@@ -233,7 +244,9 @@ class EarlyCaptureTests(unittest.TestCase):
     def test_drop_precedes_mapping_and_geofenced_recapture(self):
         import evaluate
 
-        result = evaluate.run_one(2, mode="full", obj=evaluate.object_near_start)
+        # v3 path (edge_probe / recover_parked); the v4 grid sweep has its own tests.
+        result = evaluate.run_one(0, mode="full", obj=evaluate.object_near_start,
+                                  cfg=dict(SEARCH_STRATEGY="v3"))
         trace = result["out"]
         events = ["early capture: park at", "boundary estimates",
                   "parked tyre recaptured 0", "deliver:"]

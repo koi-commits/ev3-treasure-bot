@@ -24,8 +24,8 @@ from pybricks.parameters import Direction, Port
 # 1. Ports  —— 已由 src/diag.py 实机扫描确认
 # ============================================================
 # 2026-11-17 硬件 v3（官方 Robot Educator 驱动底座）：端口全部重排，尚未在实物上复核。
-LEFT_MOTOR_PORT = Port.B        # [TBD] 左轮 B（旧底盘为 A）
-RIGHT_MOTOR_PORT = Port.C       # [TBD] 右轮 C（旧底盘为 D）
+LEFT_MOTOR_PORT = Port.C        # 左轮 C（2026-12-01 实机：L=B/R=C 时 drive.turn(+90) 逆时针，对调后顺时针对）
+RIGHT_MOTOR_PORT = Port.B       # 右轮 B（同上；实测左口 297 deg、右口 296 deg，均 2.0 s）
 COLOR_SENSOR_PORT = Port.S3     # 左侧朝下颜色传感器（巡线用这一个，边在左侧）
 COLOR_SENSOR_RIGHT_PORT = Port.S4  # 右侧朝下颜色传感器（2026-11-24 新增；缺了 hardware.color_right = None）
 TOUCH_SENSOR_PORT = Port.S1     # [TBD] 触感：V 形推板顶点（口袋深处）
@@ -52,9 +52,9 @@ GEARS = None                    # [TBD] v3 官方底座看着是直连，未拆�
 #    axle_track:     转不够   -> 调大；转过头 -> 调小
 #    先调 wheel_diameter，再调 axle_track。
 # ============================================================
-WHEEL_DIAMETER_MM = 55.5        # [TBD] Pybricks Robot Educator 示例值，未在 v3 实物上量
-AXLE_TRACK_MM = 104.0           # [TBD] 同上（两轮触地点中心距）；probe_new_hw.py c 段可修正
-GEOMETRY_CONFIRMED = False
+WHEEL_DIAMETER_MM = 54.7        # measured 2026-12-01 (geometry_3): 1000 mm -> 985 mm
+AXLE_TRACK_MM = 103.7           # 2026-12-01: +360 over 25 deg at 110.9 -> 103.7; confirm at mission turn settings
+GEOMETRY_CONFIRMED = True       # 2026-12-01: 1000->985 mm, 720->675 deg; re-test 720 dead on
 
 # ============================================================
 # 4. Test motion profile —— 阶段一刻意保守 (low speed first)
@@ -72,14 +72,15 @@ TEST_DRIVE_TIME_MS = 2000       # drive() 连续行驶测试时长
 # 5. Color sensor
 #    安装高度建议先试 5–10 mm 离地，需实测确认最稳定的高度。
 # ============================================================
-SENSOR_HEIGHT_MM = None         # [TBD] 换底盘后要重新确认离地高度
+SENSOR_HEIGHT_MM = 7.0          # measured 2026-12-01 见下方几何段（重复定义，后者生效）
 SAMPLE_PERIOD_MS = 50           # 采样周期
 STATS_WINDOW = 20               # 滑动窗口样本数
 CAL_SAMPLES = 30                # 标定时每个表面取样数
 
-# ↓ 2026-11-17 换底盘后传感器位置/离地高度全变，下面两个数字全部失效，只当起点保留。
-BLACK_REFLECTION = 0.7          # [TBD - invalidated by chassis rebuild 2026-11-17]
-WHITE_REFLECTION = 12.0         # [TBD - invalidated by chassis rebuild 2026-11-17]
+BLACK_REFLECTION = 3.3          # measured 2026-12-01 左 S3（黑 3.1-3.6，n=30）
+WHITE_REFLECTION = 33.2         # measured 2026-12-01 左 S3（白 32.9-33.4）；右 S4 实测 4.3 / 78.5
+RIGHT_BLACK_REFLECTION = 4.3     # S4 right
+RIGHT_WHITE_REFLECTION = 78.5
 COLOR_CONFIRMED = False         # 重跑 calibrate.py / probe_live.py 后再改 True
 # 场地实测（src/probe_live.py，2026-11-03，手推过白边 30s）：
 #   low20=0.7  high20=11.5  span=10.7  —— 黑白分离 ~16 倍，过渡在 0.5s 内完成（很陡）
@@ -103,7 +104,8 @@ LOW_BATTERY_MV = 7000           # 低于此电压给出警告；低电量会让�
 # ============================================================
 DRIVE_SPEED = 120               # mm/s，巡线巡航速度
 DRIVE_SLOW = 70                 # mm/s，靠近边界/找目标时的慢速
-TURN_RATE = 120                 # deg/s，原地转
+TURN_RATE = 90                  # Mission in-place turns, deg/s
+TURN_ACCEL = 200                # Mission in-place turns, deg/s²
 
 # ---- 触边转向式沿边巡线（bang-bang，实测更不容易冲出白边）----
 # 实测 2026-11-03：纯比例控制在 70mm/s 下会"扫到白边→转向→仍冲出去"，
@@ -179,6 +181,8 @@ SENSE_MODE = "reflection"      # bring-up 默认：换底盘后 SIGNATURES 已�
 # 注意：白线外侧是浅黄色木地板，rgb≈(56,47,37) 与白线几乎同色 -> 在 rgb 模式下
 # 两者都算 "white"，对沿边巡线有利（越界一定看得见），但不能用颜色区分"线"与"场外"。
 RGB_EDGE_BRIGHT = 25.0          # [TBD - invalidated by chassis rebuild 2026-11-17] floor/white 中点（旧底盘）
+RIGHT_RGB_EDGE_BRIGHT = None    # Fill from RGB calibration of S4.
+RIGHT_SIGNATURES = None         # Fill from calibrate_marker.py with CALIBRATION_SPOT = "right".
 MARKER_CONFIRM = 2              # 色标须连续 2 个样本（100 ms）同类才确认。
                                 # 2026-11-10 实机：原值 3 时，60 mm/s 掠过色标只有 1-2 个样本，
                                 # 明明"扫到了红色"却不停车（日志里有多次孤立的 lab=finish）。
@@ -242,7 +246,7 @@ STALL_TURN_DEG = 60
 
 # 出界判定：凸（矩形）场地内，任何不见白的直线段都不可能长于对角线。
 # 直行超过 ARENA_DIAG_MM 仍未见白 -> 判定已在场外，朝最近见白位置返回并穿过白带。
-ARENA_DIAG_MM = 1580            # 实测场地内部 1236 x 723 mm -> 对角线 1432，乘 1.1
+ARENA_DIAG_MM = 1452            # measured 2026-12-01 场地内部 1100 x 730 mm -> 对角线 1320，乘 1.1
 RETURN_IN_MM = 150              # 穿过白带回到场内后再前进这么多
 
 # 到达终点 / 放下物体
@@ -261,17 +265,17 @@ SENSOR_LATERAL_MM = 32          # measured 2026-11-24 左光斑相对车体中�
 SENSOR_RIGHT_OFFSET_MM = 67     # measured 2026-11-24 右光斑前向距离
 SENSOR_RIGHT_LATERAL_MM = -32   # measured 2026-11-24 右光斑横向偏移（左为正 -> 右侧为负）；两光斑基线 64 mm
 USE_RIGHT_SENSOR = True         # False = 只用左传感器（对照 / 右传感器坏了）
-OBJ_LEAD_MM = 100               # [TBD] 物体坐进推板后，物体中心到两轮轴线中点的前向距离（M8）
-                                # 待复核：必须满足 OBJ_LEAD_MM + 33.5 <= PLOW_FRONT_MM
-PLOW_FRONT_MM = 143             # measured 2026-11-17 推板最前端到两轮轴线中点的前向距离（M11）
-                                # => 前横梁 CB = 143 - 116 = 27 mm（见 tests/sim.py GEOM）
+OBJ_LEAD_MM = 120               # measured 2026-12-01 物体坐进推板（顶住触感）后，物体中心到两轮轴线中点的前向距离（M8）
+                                # 注意：120 + 33.5 = 153.5 vs PLOW_FRONT 150 -> 轮胎可能外凸 ~3.5 mm（尺量误差内），见 TODO
+PLOW_FRONT_MM = 150             # measured 2026-12-01 推板最前端到两轮轴线中点的前向距离（M11；2026-11-17 为 143）
+                                # => 前横梁 CB = 150 - 116 = 34 mm（见 tests/sim.py GEOM，sim 由 PLOW_FRONT 反推侧墙）
 PLOW_MOUTH_MM = 105             # [TBD - design value for the 143 mm plow (walls at +-56 mm centre), measure on robot]
 # 由上面推出（不要单独改）：侧墙中心线的横向半宽 = 通口一半 + 半根梁（3.5 mm）= 56 mm。
 # 推板围栏（geofence）用它当推板前角，仿真 GEOM / 覆盖率统计也用它。
 PLOW_TIP_HALF_MM = PLOW_MOUTH_MM / 2.0 + 3.5
 TIRE_RADIUS_MM = 33.5           # measured 2026-11-17 目标物 = 平放 LEGO 轮胎 Ø67 x 33
 TIRE_DIAMETER_MM = 67.0
-SENSOR_HEIGHT_MM = 8.0          # measured 2026-11-17 颜色传感器镜面离地高度（只记录，不参与计算）
+SENSOR_HEIGHT_MM = 7.0          # measured 2026-12-01 颜色传感器镜面离地高度（左右各 7 mm；只记录）
 
 # 搜索：随机反弹覆盖（直行到边 -> 退 -> 随机转 100–170°）。不依赖几何标定。
 # （往返扫描线方案在仿真中成功率更低且有出界，已删除，见 docs/offline-2026-11-03.md）
@@ -295,7 +299,8 @@ CARRY_LOST_N = 12               # 推送中负载连续 12 个样本回落到空
 
 # 色标定位与交付几何
 MAP_MS = 9000                   # 首次确认终点后继续沿边走这么久，求色标中心与场地轴向
-MARKER_SIDE_MM = 150.0          # [TBD - measure the paper] 方形红纸边长；纸压在白色边界线上
+MARKER_SIDE_MM = 150.0          # measured 2026-12-01 方形红纸 150x150 mm，纸中间印白色"1"（压在白边线上）
+MARKER_WHITE_BRIDGE_MM = 25.0   # White ink near a recent red hit is not a line anchor.
 MARKER_SCAN_STEP_MM = 100.0     # 找色标时垂直撞边的沿墙步距（必须 <= 纸边长才能保证撞到）
 MARKER_PROBE_STEP_MM = 25.0     # 找到后沿墙小步探测纸的沿墙范围（再二分细化）
 APPROACH_STANDOFF_MM = 250      # 交付前先到目标点正前方（场内侧）这么远的待命点，再直线推进
@@ -397,22 +402,24 @@ MARKER_HIT_DEDUPE_MM = 15       # 相邻两次红点记录的最小间距
 MARKER_MIN_HITS = 3             # 少于这么多个红点就不认为"知道色标位置"
 MARKER_REJECT_MM = 150          # 距中位数超过这么远的红点当离群点丢掉
 
-# ---- 场地先验（[TBD] 实测：内部 1236 x 723 mm） ----
-ARENA_INTERIOR_W_MM = 1236
-ARENA_INTERIOR_H_MM = 723
+# ---- 场地先验（measured 2026-12-01：内部 1100 x 730 mm） ----
+ARENA_INTERIOR_W_MM = 1100
+ARENA_INTERIOR_H_MM = 730
 
 
 # ------------------------------------------------------------
-def black_white_threshold():
+def black_white_threshold(right=False):
     """黑白阈值 = 两者中点。未标定时返回 None，调用方必须处理。"""
-    if BLACK_REFLECTION is None or WHITE_REFLECTION is None:
+    black = RIGHT_BLACK_REFLECTION if right else BLACK_REFLECTION
+    white = RIGHT_WHITE_REFLECTION if right else WHITE_REFLECTION
+    if black is None or white is None:
         return None
-    return (BLACK_REFLECTION + WHITE_REFLECTION) / 2
+    return (black + white) / 2
 
 
-def edge_threshold():
+def edge_threshold(right=False):
     """边界阈值：优先用标定值，否则退回默认值。"""
-    t = black_white_threshold()
+    t = black_white_threshold(right)
     return t if t is not None else DEFAULT_EDGE_THRESHOLD
 
 
@@ -437,3 +444,154 @@ GEOFENCE_MARGIN_MM = 20
 # room (the marker probes end at the wall with the fence off); capped.
 RECOVER_FENCE_ROOM_MM = 30.0
 RECOVER_BACKOUT_MAX_MM = 200.0
+
+# ============================================================
+# 12) Mission v4 —— 网格扫描（SEARCH_STRATEGY = "grid"），2026-12-01 离线，【未上实机】
+#     目标：轮胎 / 红纸放在场地任何位置都能找到（见 docs/sweep-generality.md）
+# ============================================================
+SEARCH_STRATEGY = "grid"        # "grid"（v4）/ "v3"（旧：edge_probe 拟合轴向 + lane_sweep）
+# 定位：第一面墙两光斑对线（直接给出轴向，不再三点拟合），再沿墙到相邻墙对线 -> 起始角。
+SQUARE_FREE_BACK_MM = 50.0      # 第一次见线后先退这么多再慢速对线
+SQUARE_FREE_CREEP_MM = 150.0    # 对线慢速前进上限（入射角 > ~50° 时只有一个光斑见线 -> 原地转 35° 再试）
+GRID_SQUARE_PASSES = 2          # 第一面墙对线次数（第二次在第一次转正之后，残差 < 1°）
+GRID_SQUARE_BACK_MM = 40.0      # 车道末端/发现墙后，对线前先退这么多
+GRID_POS_FIX_MAX_MM = 60.0      # 已知墙对线时，里程计位置沿墙法向最多修正这么多
+# 车道
+GRID_LANE_SPACING_MM = 80.0     # 仿真实测：推板捕获宽度 ±55 mm，±60..95 mm 的轮胎被车身推到 95.5 mm
+                                # -> 间距 41..110 都能在下一条车道收进来；80 留 ±15 mm 漂移余量
+GRID_EDGE_OFFSET_MM = 55.0      # 第一条/最后一条车道中心离白线内沿的距离（推板覆盖 0..110 mm；
+                                # 靠墙侧轮子在线内 3 mm，靠墙光斑在线内 23 mm，红纸大多能看见）
+GRID_CT_GAIN = 0.3              # 横向偏差 -> 航向修正（deg / mm）
+GRID_CT_MAX_DEG = 8.0
+GRID_LANE_SQUARE = True         # 车道末端（空推板）慢速对线：航向 + 沿墙法向位置修正；触碰即停
+GRID_DISCOVER_SPEED = 40.0      # 未知墙：先停在先验尺寸的围栏处，再这么慢地向前找线
+GRID_ROT_OVERHANG_MM = 10.0     # 原地转时推板前角最多越过白线内沿这么多（否则先倒车）
+GRID_BODY_BACK_MM = 80.0        # 车尾到轮轴（倒车围栏用）
+GRID_BODY_HALF_MM = 62.0
+GRID_REAR_OVERHANG_MM = -35.0   # 倒车时车尾至少留在白线内沿以内 35 mm（车尾会把靠墙的轮胎推出线）
+GRID_PASSES = 2                 # 一整遍没碰到轮胎 -> 车道转 90° 再扫一遍
+LANE_PLAN = "long_axis"         # "long_axis"：从起始角出发、车道沿长边（转向少）；"first_wall"：车道平行第一面墙
+# 捕获 / 推送
+CAPTURE_STOP_SEARCH = False     # True：捕获后色标未知 -> 带着轮胎沿墙找色标。False（默认，50 seeds 更好：39 vs 34 交付）：
+                                # 轮胎原地放下，空推板沿墙找色标，再回来直推。两种都是"捕获即停止搜索"。
+CARRY_ARC_SPEED = 40.0          # 推送中的紧弧线：40 mm/s @ 35 deg/s，R ≈ 65 mm（仿真：R 49 会掉）
+CARRY_ARC_REL_DEG = 25.0        # 目标方位偏差大于这个就走紧弧线，否则纯追踪
+CARRY_FENCE_MM = 25.0           # 推送围栏：轮胎中心离白线内沿至少这么远（推板前缘可以越线）
+CARRY_WALL_OFFSET_MM = 55.0     # 带着轮胎沿墙找色标时车体中心离线的距离
+CARRY_CORNER_ROOM_MM = 25.0     # 带轮胎沿墙到角落：轮胎围栏余量剩这么多就紧弧线转 90°
+GRID_SEAT_SPEED = 30.0          # 触碰后慢速前进确认坐稳（围栏内）
+NEAR_WALL_MM = 120.0            # 捕获点离墙这么近：先紧弧线把推送方向转向场内，再走
+LOSS_SPIRAL = True              # 推送中丢失：倒车 + 绕丢失点做小螺旋找回，再继续
+SPIRAL_R0_MM = 60.0
+SPIRAL_STEP_MM = 25.0           # 每 90° 半径增加这么多（每圈 100 mm < 捕获宽度 110 mm）
+SPIRAL_LEGS = 10
+# 日志（tools 侧的画图工具读这些行，格式见 docs/log-format.md）
+GRID_LOG = True
+POSE_LOG_MS = 200
+GRID_CELL_MM = 50
+GRID_SEAT_MM = 25.0             # 触碰后再直推这么多：让轮胎真正顶到挡板（仿真：只推 12 mm 时偏心轮胎没坐进去，一转弯就滑出）
+GRID_ALIGNED_PUSH = True        # 交付 = 放下轮胎 -> 绕到"轮胎->目标"连线后方 -> 直线推（不带着轮胎转弯）
+GRID_STAGE_MM = 150.0           # 直推前车体中心在轮胎后方 OBJ_LEAD + 这么远处站好
+GRID_STAGE_WALL_MM = 70.0       # 站位点离墙至少这么远，否则这条推送线不可行
+GRID_MISS_MM = 90.0             # 走过轮胎估计位置这么远还没碰到 = 没推到
+GRID_RELEASE_BACK_MM = 130.0    # 放下轮胎后倒车（原地转时推板角半径 154 mm 不扫到轮胎）
+GRID_AVOID_MM = 140.0           # 去站位点的直线离轮胎这么近就绕一个点
+GRID_DETOUR_MM = 220.0
+GRID_LOC_OFFSET_MM = 230.0      # 定位时沿墙走的车体中心离墙距离。165 时车身侧面（62 mm）会擦到 40..100 mm 的靠边轮胎并把它带出线
+                                # （round 3 分析：14 次定位/对线推出里 7 次是车身侧面拖带，触碰从未按下）；230 -> 推出 33 -> 27
+GRID_LOC_WALLS = 4              # 定位时对线的墙数：4 = 先量完四面墙；2 = 只量起始角两面墙（另两面用先验 + 车道末端学习）。
+                                # 50 seeds：4 -> 28 交付 / 32 推出 / 3 出界；2 -> 19 / 17 / 1（色标找不到 36 次，待查）
+GRID_LOC_SIDESTEP_MM = 130.0   # 定位途中碰到轮胎：放下，换一条离墙更远的线再走
+GRID_SCAN_OFFSET_MM = 42.0      # 空推板找色标时车体中心离线距离：靠墙光斑在线内 10 mm（纸在场内部分最浅 ~18 mm 也能看见）
+GRID_TARGET_SLACK_MM = 18.0     # 交付目标深度 = (纸内沿深度 + 这个) / 2：轮胎卡在臂上时比 OBJ_LEAD 靠前约 18 mm（仿真）
+GRID_LEARN_TURN_SCALE = True    # 无陀螺：用相邻两次对线之间的转角误差在线修正转角比例（轮距误差）
+GRID_TURN_SCALE_GAIN = 0.2     # 小增益：实机原地转有随机打滑，0.6 会追噪声（50 seeds：0.6 -> 22 交付，0.2 -> 30，0.1 -> 27）
+GRID_SQUARE_SIDE_MM = 160.0    # 车道末端对线只在离侧墙 >= 这么远的车道上做（角落区不做：对线爬行时推板越线 ~76 mm）
+GRID_HUG = False                # 靠墙车道慢慢贴近墙直到靠墙光斑见线 -> 横向位置归零。50 seeds：开 30 交付 / 7 整车出界，
+                                # 关 35 / 3（再配 GRID_SQUARE_EVERY = 3：39 / 4）-> 默认关
+GRID_HUG_RATE = 0.1             # 每走 1 mm 想要的离墙距离减少这么多（300 mm 减 30 mm）
+GRID_HUG_MIN_MM = 10.0          # 估计的车体中心离线最近这么多：估计准确时光斑在线外 22 mm，必然见线并归零；
+                                # 估计偏远 38 mm（仿真 1% 打滑实测）时 30 mm 下限会让光斑永远碰不到线
+GRID_EDGE_ENTRY_MM = 150.0     # 靠墙车道的横移最多到离墙这么远，剩下的由车道横向控制斜着切进去（推板在前）
+GRID_EDGE_CT_MAX_DEG = 20.0     # 斜切进靠墙车道的最大角度
+GRID_SIDE_TOL_MM = 90.0        # 车道中光斑见线：离侧墙估计这么近（且前方墙 > 200 mm）就当侧墙接触，横向位置归零
+GRID_SLIDE_END_MM = 130.0      # 沿墙滑动轮胎时，轮胎离两端墙至少这么远
+GRID_SQUARE_EVERY = 3          # 每几条车道末端对线一次。对线爬行时推板越线 ~76 mm（可能把卡在臂尖的轮胎推出线），
+                                # 但无陀螺时它限制航向漂移、给转角比例学习提供数据。50 seeds（含 1% 原地转打滑）：
+                                # 每条 30 交付 / 28 推出 / 7 整车出界，每 3 条 37 / 20 / 6 -> 默认 3（角落区不做）
+GRID_SIDE_RUN_MM = 80.0        # 侧墙接触时光斑在线上最多走这么远；更久 = 线在前方，急停
+GRID_REAR_PARALLEL_MM = 25.0   # 倒车时与车身近平行的墙：车体中心至少留在线内这么多（倒车没有传感器看线）
+GRID_EMERGENCY_FIX_MM = 150.0  # 急停（光斑意外见线）后对线：允许的里程计位置修正上限
+GRID_REV_MAX_MM = 150.0        # 倒车横移的最大距离（更长的横移一律车头在前，光斑看线）
+GRID_LOC_SPEED = 60.0           # 定位横穿（墙位置未知，无法按距离减速）的速度
+GRID_UNKNOWN_WALL_MM = 0.0      # 只来自先验的墙：围栏多留这么多
+GRID_SLOW_ZONE_MM = 0.001       # 离围栏最后这么远内减速（150 时 50 seeds 28 vs 27 交付，但与触碰中断一起使 8 次合约测试降到 2/8 -> 默认关）
+GRID_SLOW_SPEED = 30.0          # 减速到这个速度（mm/s）
+GRID_TOUCH_INTERRUPT = True     # 定位/车道/换道/原地转/对线中触碰一确认：立即刹车，转入捕获/交付
+GRID_LOG_QUEUE = 64             # 遥测行队列上限（满了丢最旧的，结束时打印 LOGDROP n）
+GRID_PUSH_PRESSED_FRAC = 0.8    # 最后一推：首次接触后至少这么多周期触碰按着，否则 DELIVERY_UNCONFIRMED
+GRID_ALONG_TOL_MM = 30.0        # 最后一推结束：轮胎估计沿墙偏离纸中心的容许（实际用 max(这个, 纸宽/2 - 25)）
+GRID_CONFIRM_TOL_MM = 25.0      # 放下后慢慢回推：触碰应在轮胎估计位置 ± 这么多处再次按下（否则未确认）
+GRID_SQUARE_OVERHANG_MM = 85.0 # 对线爬行：推板前角最多越过估计的白线内沿这么多（光斑在推板尖后 76 mm）
+GRID_ROT_OVERHANG_KNOWN_MM = 80.0 # 唯一的轮胎停在已知位置（> 300 mm 远）时，原地转允许推板越线这么多
+GRID_LOOKAHEAD_MM = 40.0        # 车道中每周期检查"下一段运动"后的车身位置（轮子 / 推板角 / 携带的轮胎）
+GRID_WHEEL_Y_MM = 52.0          # 轮子触地点横向（与仿真 wheel_y 一致；实机按轮距的一半）
+GRID_WHEEL_OVER_MM = 15.0       # 任何一个轮子最多越过白线内沿这么多（压线可以，出线不行）
+GRID_PLOW_SIDE_OVER_MM = 40.0   # 推板角在当前越线量之外最多再越过这么多
+GRID_TURN_CAL = False           # 定位时在第一面墙：退后、原地转 360°、再对线 -> 直接测出转角比例（无陀螺）
+GRID_TURN_CAL_BACK_MM = 110.0   # 转 360° 前倒车这么多（推板角半径 154 mm，光斑在线上时车心离线 ~67 mm）
+GRID_LOC_TURN_SCALE_GAIN = 0.8 # 定位阶段的对线（每次只隔一次已知的 90/180° 转向）学习转角比例的增益
+GRID_REANCHOR_ROTATE = True    # 对线测出的航向误差同时用来把本段直行的位移绕起点转回去（横向位置也重新锚定）
+GRID_LOC_SQUARE_MAX_DEG = 35.0 # 定位阶段对线可接受的航向修正上限（10% 转角误差下一次 90° 转向就差 9-10°）
+
+GRID_MARKER_FIRST = False      # Search for paper before seating the tyre in full grid mode.
+
+GRID_TURN_RETREAT_MM = 120.0    # Total retreat while seeking clearance for one localized turn.
+GRID_BLIND_RETREAT_MM = 160.0   # Net reverse travel allowed without a new line anchor, mm.
+TURN_BIAS_DEG = 1.35             # Magnitude per turn, in degrees.
+TURN_BIAS_DIR = "cw"            # Provisional. Measure the residual with probe_turn_bias.py.
+GRID_REPLAN_BLOCKED_LANES = False     # Trial: retry from a line and keep searching for the paper.
+GRID_FORWARD_TURN_CLEARANCE = False  # Try a sensor-guarded forward step before a blocked turn.
+GRID_INBOARD_LANE_ENTRY = False      # Retry a blocked lateral entry from an inset waypoint.
+
+
+LAB_PROFILE = "lab1203"
+
+if LAB_PROFILE == "lab1203":
+    SENSE_MODE = "rgb"
+    GRID_REPLAN_BLOCKED_LANES = True
+    GRID_PASSES = 4
+    TURN_RATE = 90
+    TURN_ACCEL = 200
+elif LAB_PROFILE != "legacy":
+    raise ValueError("Unknown LAB_PROFILE")
+
+
+def turn_bias_compensation():
+    """Signed yaw offset in DriveBase coordinates, where clockwise is positive."""
+    if TURN_BIAS_DIR not in ("cw", "ccw") or TURN_BIAS_DEG < 0:
+        raise ValueError("Set TURN_BIAS_DIR to cw or ccw and TURN_BIAS_DEG to a magnitude")
+    if LAB_PROFILE != "lab1203":
+        return 0.0
+    return TURN_BIAS_DEG if TURN_BIAS_DIR == "cw" else -TURN_BIAS_DEG
+
+
+# Derived from the profile and the two settings above.
+GRID_TURN_BIAS_COMPENSATION_DEG = turn_bias_compensation()
+
+# ---- Motion verification (2026-12-02 review fixes; not lab-measured) ----
+TURN_VERIFY_TOL_DEG = 4.0      # rotate(): encoder angle must reach the command within this
+TURN_FAIL_LIMIT = 3            # this many failed turns in one mission -> abort (braked)
+SETTLE_MIN_PROGRESS = 1.0      # _settle(): mm + raw deg per STALL_MS window below this = no progress
+ARM_REFUSED_HOLD_MS = 30000    # mission.py: keep the "ARM REFUSED" reasons on screen this long
+GRID_RETRY_APPROACH_TOL_MM = 10.0  # blocked-lane re-anchor: approach counts as complete within this
+GRID_RETRY_WALL_TOL_MM = 60.0      # ... or a spot's line must lie this close to the intended wall
+BACKOFF_TOL_MM = 3.0          # rotate(): white-line backoff must reach the required distance within this
+
+# ---- Calibration revision (re-review #3, 2026-12-02) ----
+# Bump HARDWARE_REV whenever the colour sensors are re-mounted or the chassis changes.
+# calibrate.py / calibrate_marker.py print RGB_CAL_REV / RIGHT_RGB_CAL_REV = HARDWARE_REV
+# next to the values to paste; mission.py arms only when both equal HARDWARE_REV.
+HARDWARE_REV = "v3-2026-11-17"
+RGB_CAL_REV = None             # S3 (left) RGB calibration revision, pasted from calibrate*.py
+RIGHT_RGB_CAL_REV = None       # S4 (right) RGB calibration revision, pasted from calibrate*.py

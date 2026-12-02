@@ -21,6 +21,8 @@ objs = [{"x": 700, "y": 600, "r": 33.5, "load": 40}] if mode == "full" else [{"x
 s = Sim(W=W, H=H, start=(400, 300, 0.7), seed=3, buttons=[(100, 300, Button.RIGHT)],
         markers=[rect_arena_marker(W, H, "right")], objects=objs, max_ms=910000)
 import config
+config.BLACK_REFLECTION = FLOOR["refl"]
+config.WHITE_REFLECTION = WHITE["refl"]
 if mode == "demo":
     import demo_edge  # noqa: F401
 else:

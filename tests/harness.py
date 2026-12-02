@@ -13,7 +13,7 @@ for p in (os.path.join(HERE, "mock"), HERE, SRC):
     if p not in sys.path:
         sys.path.insert(0, p)
 
-PROJECT_MODULES = ("boundary", "config", "hardware", "common", "edge", "fsm", "sensing",
+PROJECT_MODULES = ("arming", "boundary", "config", "hardware", "common", "edge", "fsm", "sensing",
                    "mission", "demo_edge", "calibrate_marker", "learned_capture",
                    "contact_inference", "contact_weights", "probe_tap_shadow",
                    "tap_probe_weights", "contact_features", "probe_new_hw")
@@ -32,6 +32,8 @@ def fresh_config(**overrides):
         if not hasattr(cfg, k):
             raise AttributeError("config has no " + k)
         setattr(cfg, k, v)
+    if "GRID_TURN_BIAS_COMPENSATION_DEG" not in overrides:
+        cfg.GRID_TURN_BIAS_COMPENSATION_DEG = cfg.turn_bias_compensation()
     return cfg
 
 
@@ -45,7 +47,27 @@ def run_script(name, sim, seed=0, quiet=True, allow_timeout=False, **overrides):
     返回 (stdout 文本, sim)。"""
     import sim as simmod
     simmod.SIM_HOLDER.sim = sim
-    fresh_config(**overrides)
+    if name == "mission":
+        sim.free_reads_until_reset = True     # arming checks: see Sim.free_read()
+    # Existing desktop fixtures use the geometry and route from before lab1203.
+    calibration = dict(BLACK_REFLECTION=simmod.FLOOR["refl"], WHITE_REFLECTION=simmod.WHITE["refl"],
+                       LAB_PROFILE="legacy", GRID_REPLAN_BLOCKED_LANES=False, GRID_PASSES=2,
+                       OBJ_LEAD_MM=100, PLOW_FRONT_MM=143, ARENA_DIAG_MM=1580,
+                       ARENA_INTERIOR_W_MM=1236, ARENA_INTERIOR_H_MM=723,
+                       SENSE_MODE="reflection", COLOR_CONFIRMED=True)
+    calibration.update(overrides)
+    cfg = fresh_config(**calibration)
+    # The sim's right spot sees the same RGB surfaces as the left one. Mirror the
+    # left RGB calibration unless a test sets the right side (this is what
+    # sensing.py did when RIGHT_* were None; the arming gate now requires them).
+    if "RIGHT_SIGNATURES" not in calibration:
+        cfg.RIGHT_SIGNATURES = cfg.SIGNATURES
+    if "RIGHT_RGB_EDGE_BRIGHT" not in calibration:
+        cfg.RIGHT_RGB_EDGE_BRIGHT = cfg.RGB_EDGE_BRIGHT
+    # The sim calibration is current for the sim hardware.
+    for key in ("RGB_CAL_REV", "RIGHT_RGB_CAL_REV"):
+        if key not in calibration:
+            setattr(cfg, key, cfg.HARDWARE_REV)
     random.seed(seed)
     buf = io.StringIO()
     with contextlib.redirect_stdout(buf):

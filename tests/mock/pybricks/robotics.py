@@ -7,6 +7,7 @@ class DriveBase:
         self.wheel_diameter = wheel_diameter
         self.axle_track = axle_track
         self._settings = (200, 750, 150, 750)
+        self.turn_accel = None
 
     def _sim(self):
         return SIM_HOLDER.sim
@@ -15,12 +16,14 @@ class DriveBase:
         # Real DriveBase.settings() supports partial keyword updates.
         if all(v is None for v in (straight_speed, straight_acceleration, turn_rate, turn_acceleration)):
             return self._settings
+        if turn_acceleration is not None:
+            self.turn_accel = turn_acceleration
         old = self._settings
         self._settings = tuple(old[i] if v is None else v for i, v in
                                enumerate((straight_speed, straight_acceleration, turn_rate, turn_acceleration)))
 
     def drive(self, speed, turn_rate):
-        self._sim().cmd_drive(speed, turn_rate)
+        self._sim().cmd_drive(speed, turn_rate, self.turn_accel if speed == 0 else None)
 
     def stop(self):
         self._sim().cmd_stop("coast")
@@ -38,7 +41,7 @@ class DriveBase:
 
     def turn(self, angle, then=None, wait=True, absolute=False):
         s = self._sim()
-        s.cmd_turn(angle, self._settings[2])
+        s.cmd_turn(angle, self._settings[2], self.turn_accel)
         return Until(s.maneuver_done) if wait else Done()
 
     def done(self):

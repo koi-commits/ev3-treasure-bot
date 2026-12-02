@@ -1,0 +1,10 @@
+[pbrun] hub=Platypus
+.\pbrun.cmd : Connected to Platypus (EV3 brick, firmware 4.1.2).
+所在位置 行:1 字符: 178
++ ...  Start-Sleep -Seconds 4; .\pbrun.cmd src\_geo_mission.py 2>&1 | Tee-O ...
++                              ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (Connected to Pl...irmware 4.1.2).:String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+No connected hub named 'Platypus'.
+Run pb connect first, or pb list to see what is connected.

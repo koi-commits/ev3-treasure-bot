@@ -1,0 +1,12 @@
+[pbrun] hub=Platypus
+.\pbrun.cmd : Connected to Platypus (EV3 brick, firmware 4.1.2).
+所在位置 行:1 字符: 422
++ ... ite(s2); print('temp S4')"; .\pbrun.cmd src\calibrate.py 2>&1 | Tee-O ...
++                                 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (Connected to Pl...irmware 4.1.2).:String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+CALIBRATE
+1 black, 2 white
+put on BLACK, press RIGHT
+The hub disconnected (the hub stopped answering).

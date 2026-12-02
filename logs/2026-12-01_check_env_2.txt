@@ -1,0 +1,21 @@
+[pbrun] hub=Platypus
+.\pbrun.cmd : Connected to Platypus (EV3 brick, firmware 4.1.2).
+所在位置 行:1 字符: 154
++ ... ); cd 'D:\ev3机器人作业\ev3-gh'; .\pbrun.cmd src\check_env.py 2>&1 | Tee-O ...
++                                 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (Connected to Pl...irmware 4.1.2).:String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+WARN: no right color sensor on Port.S4 -> OSError(19, "\n\nA sensor or motor is not connected to the specified port:\n--> Check the cables to each motor and sensor.\n--> Check the port settings in your script.\n--> Check the line in your script that matches\n    the line number given in the 'Traceback' above.\n\n")
+=== check_env ===
+Battery: 8356 mV
+hub: Platypus
+usb: True ble: False
+--- ports ---
+L: Port.B R: Port.C C: Port.S3
+angle L/R: 0 0
+color refl/amb: 4.9 0.0
+color class: Color.GREEN
+TBD: ports,left_right,directions,geometry,color
+press RIGHT to beep
+=== OK ===

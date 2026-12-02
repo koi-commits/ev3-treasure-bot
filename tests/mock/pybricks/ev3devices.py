@@ -71,7 +71,13 @@ class TouchSensor:
         self.port = port
 
     def pressed(self):
-        return Value(lambda: bool(getattr(SIM_HOLDER.sim, "touch_pressed", False)))
+        def read():
+            sim = SIM_HOLDER.sim
+            forced = getattr(sim, "touch_forced", None)
+            if forced and forced[0] <= sim.t <= forced[1]:
+                return True        # fault injection: S1 held / stuck
+            return bool(getattr(sim, "touch_pressed", False))
+        return Value(read)
 
     def close(self):
         pass

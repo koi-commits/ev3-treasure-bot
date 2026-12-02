@@ -1,32 +1,51 @@
-# v3 hardware bring-up
+# EV3 bring-up for 2026-12-03
 
-Planned commands only (PowerShell from the repository root). Use an attended flat arena, keep CENTER accessible, verify 1 mm plow clearance under load, and measure the seated tyre lead from the axle. Touch raw awaitability remains unverified until probe b.
+Use `LAB_PROFILE = "lab1203"` in `src/config.py`. It uses RGB on both colour spots, 90°/s turns at 200°/s², four grid passes, and guarded lane retry. Marker First is off. Verify left motor C, right motor B, touch S1, and colour S3 left and S4 right. Both spots are 67 mm ahead of the axle, 32 mm off centre, and 7 mm above the floor. The arena interior is 1100 × 730 mm.
 
-**Two colour sensors (2026-11-24):** left S3 and right S4, both 67 mm ahead of the axle midpoint, ±32 mm lateral (64 mm spot baseline). Edge following uses the **left** sensor to drive the validated follower (edge on the left); with `FOLLOWER = "two_sensor"` (default) the **right** sensor adds a safety rule: if it reaches the line while following, the robot is crossing it and turns hard back into the arena for 2 × escape time. `demo_edge.py` (rows edge-old / edge-sim) is the frozen single-sensor baseline; row **edge-two** tests the two-sensor follower; a boundary stop, marker point and line squaring use **both**. Both sensors run in the same colour mode and share one threshold / classifier, so **calibrate both** (rows `reflection-R` and `marker-R`). With `USE_RIGHT_SENSOR = False` the robot runs on the left sensor alone.
+Run these commands from the repository root in PowerShell. Keep the robot attended on a clear floor. Press RIGHT to start each armed move and keep hands clear once it starts. CENTER stops the running program. Use live terminal output for prompts, or open a second PowerShell with `Get-Content <log> -Wait` while recording the logs. Rename each log before repeating a run.
 
-**No gyro (2026-11-24):** the team has no gyro sensor. `HEADING_SOURCE = "odometry"` (default): `sweep` / `capture` / `full` take their heading from `drive.angle()` (wheel encoders); the gyro is never constructed or read, and `GYRO_POSITIVE_DIRECTION` is not needed. Heading accuracy therefore depends on `AXLE_TRACK_MM`: offline, a 1% track error gives ~3° heading error at delivery and a 3% error ~9° (up to 33°) with far fewer deliveries. The **geometry** run below is required, and must reach an axle-track error < 1% before any mission run. Log each run; do not advance past a failed criterion. These commands redirect output to per-run logs. Inspect each log after the run; for live readings open a second PowerShell and use Get-Content on its log with -Wait. Config changes are manual, between runs.
+| Order | Command | Setup and what to record |
+|---|---|---|
+| 1. Check environment | `.\pbrun.cmd src\check_env.py *> logs\1203-env.txt` | Verify the ports, both colour sensors, and battery. Check plow clearance with the tyre seated. |
+| 2. Touch a and b | `.\pbrun.cmd src\probe_touch.py *> logs\1203-touch-static.txt` | Leave `SECTIONS = "ab"`. Press and release the sensor during the 10-second trace. Seat the tyre centred, 20 mm left, and 20 mm right at the three prompts. Press RIGHT to sample and record the yes/no results. |
+| 3. Turn bias | `.\pbrun.cmd src\probe_turn_bias.py *> logs\1203-turn-bias.txt` | Use the arena floor surface and an empty plow. Align with a heading line on the floor before each pass. After each set of ten +90°/−90° pairs, record the physical residual in degrees **and** CW or CCW before realigning. Record the printed encoder heading too. |
+| 4. Set bias direction | Edit `src/config.py` | Set `TURN_BIAS_DIR` to `"cw"` or `"ccw"` according to the **uncompensated physical residual**. CW is provisional. Check that the compensated pass reduces the residual, repeating the probe if you changed direction. `TURN_BIAS_DEG` controls magnitude independently. |
+| 5. Calibrate both spots in RGB | `.\pbrun.cmd src\calibrate.py *> logs\1203-rgb-edge.txt` | With the robot stationary, put both spots on the dark floor, then square the robot to the tape so both spots are on white. Use RIGHT at each prompt. Check both channels report PASS and record the brightness thresholds. |
+| 6. Calibrate the marker | `.\pbrun.cmd src\calibrate_marker.py *> logs\1203-marker-left.txt` | Sample floor, tape, and solid red. Keep the active spot clear of the white “1”. Check PASS and live classification. Set `CALIBRATION_SPOT = "right"` and repeat into `logs\1203-marker-right.txt`. Copy both sets of signatures and brightness thresholds into config and set `COLOR_CONFIRMED = True` after both checks pass. |
+| 7. Touch c, d, and e | `.\pbrun.cmd src\probe_touch.py *> logs\1203-touch-motion.txt` | Set `SECTIONS = "cde"`. For c, seat the tyre and use a lane with at least 1.5 m clear floor outside the test arena for the 1000 mm push. Record all observed releases and the longest. For d, reseat the tyre in a clear area and record whether it releases on +90°. For e, start with touch open and tape out a 30° approach that meets the tyre on one plow arm within 250 mm. Record whether touch fires. Reposition and press RIGHT separately for each move. |
+| 8. Capture | `.\pbrun.cmd src\mission.py *> logs\1203-capture.txt` | Set `MISSION_MODE = "capture"`. Start with the tyre in the interior. Check that the robot sees touch and stops with the tyre seated. |
+| 9. Sweep | `.\pbrun.cmd src\mission.py *> logs\1203-sweep.txt` | Set `MISSION_MODE = "sweep"`. Run with an empty arena and check lane ends, line squaring, and blocked-lane retries. |
+| 10. Full mission | `.\pbrun.cmd src\mission.py *> logs\1203-full-centre.txt` | Set `MISSION_MODE = "full"`. Run centre, near-edge, and corner tyre placements. Use a separate log and video for each. Record delivery, any tyre or robot exit, and the physical stop position. |
 
-|Run|Command|Setup / observe|Pass|Stop the session here if failed; action|
-|---|---|---|---|---|
-|env|` .\pbrun.cmd src\check_env.py *> logs\env.txt `|Read hub, motors and sensor diagnostics; startup must not print `WARN: no right color sensor`|Expected ports present; no import or I/O exception|Correct runtime or wiring; stop before motion|
-|motors|` .\pbrun.cmd src\motor_id.py *> logs\motors.txt `|Lift wheels; watch A then D|A drives left forward; D drives right forward|Correct ports/directions; stop if reversed|
-|probe-b|` .\pbrun.cmd src\probe_new_hw.py *> logs\probe-b.txt `|Set SECTIONS='b' (sections a and c are gyro-only: skip); press/release, move spot|Touch raw type logged; touch toggles; white separates (gyro column shows `-`)|Check ports, height and awaitable handling; stop on stale readings|
-|geometry (**required**)|` .\pbrun.cmd src\calibrate_geometry.py *> logs\geometry.txt `|≥ 1.2 m clear floor; STRAIGHT 1000 mm then TURN 720° (see script header); update `WHEEL_DIAMETER_MM` first, then `AXLE_TRACK_MM`; re-run after each change|Straight error < 1% **and** 720° turn error < 1% (< 7.2°) on a repeat run; then set `GEOMETRY_CONFIRMED = True`|Repeat on the same floor surface; stop if two repeats disagree by > 1% (slip, loose wheel)|
-|reflection|` .\pbrun.cmd src\calibrate.py *> logs\reflection.txt `|Sample actual floor and white tape|Separated readings and midpoint threshold, no contrast warning|Reset spot height/lighting and repeat; stop if overlap|
-|reflection-R|` .\pbrun.cmd src\calibrate.py *> logs\reflection-right.txt `|**Right sensor (S4):** temporarily set `COLOR_SENSOR_PORT = Port.S4` (restore S3 afterwards); sample the same floor and white tape|Separated readings; midpoint threshold within ±1.5 of the left sensor's (both sensors share `REFLECTION_THRESHOLD`)|If the two thresholds do not overlap, re-seat the sensors at equal height; stop if they still differ|
-|edge-old|` .\pbrun.cmd src\demo_edge.py *> logs\edge-old.txt `|FOLLOW_PROFILE='validated'; observe all segments|Repeated white hits, positive travel, no lost edge or arena exit|Check motor sign and threshold; stop before profile comparison|
-|edge-sim|` .\pbrun.cmd src\demo_edge.py *> logs\edge-sim.txt `|FOLLOW_PROFILE='v3_sim'; same start and lighting|Keeps edge throughout; compare travel, twists and overshoot with old|Restore validated; stop if either wheel might fall|
-|edge-two|` .\pbrun.cmd src\mission.py *> logs\edge-two.txt `|Set MISSION_MODE='edge_to_finish', FOLLOWER='two_sensor' (default), SENSE_MODE='rgb'; same start and lighting as edge-old|Keeps the left edge; any `follow: right spot on boundary -> escape` line is followed by the robot turning back into the arena; neither wheel leaves the tape|Set FOLLOWER='single' only for an A/B comparison; stop if the robot crosses the line|
-|marker|` .\pbrun.cmd src\calibrate_marker.py *> logs\marker.txt `|Sample actual floor, white and red paper|RESULT PASS; live labels separate red from both other surfaces|Repeat under run lighting; stop if ambiguous|
-|marker-R|` .\pbrun.cmd src\calibrate_marker.py *> logs\marker-right.txt `|**Right sensor (S4):** `COLOR_SENSOR_PORT = Port.S4` temporarily; sample floor, white and red paper|RESULT PASS and the right sensor's samples fall inside the left sensor's `SIGNATURES` boxes (both sensors share one classifier)|Widen the signatures only if both sensors stay separated; stop if red overlaps white on either sensor|
-|rgb|` .\pbrun.cmd src\calibrate_marker.py *> logs\rgb.txt `|Set SENSE_MODE='rgb' and reviewed signatures; use live classification|Floor, white and finish each confirmed repeatedly; no false finish|Correct signatures and rerun; stop before driving|
-|sweep|` .\pbrun.cmd src\mission.py *> logs\sweep.txt `|Set MISSION_MODE='sweep'; no tyre; log must show `heading source: odometry (drive.angle)` and, at lane ends on a known wall, `line square fix` lines (size should be a few degrees at most)|Plow ends lanes inside margin; observed backing distance >=82 mm before near-line pivot|Stop if parallel on tape, missed boundary or insufficient backoff|
-|capture|` .\pbrun.cmd src\mission.py *> logs\capture.txt `|Set MISSION_MODE='capture'; tyre in interior|Touch stays pressed with tyre seated; measure OBJ_LEAD_MM|Stop if tyre escapes or plow scrapes; fix placement|
-|full|` .\pbrun.cmd src\mission.py *> logs\full.txt `|Set MISSION_MODE='full'; start with clear path to boundary|Tyre centre on interior part of paper; robot and tyre remain in arena|Stop on unsafe approach, lost tyre, or false delivery; keep log|
+## Mission arming checks (added 2026-12-02)
 
-`sweep`, `capture` and `full` use the odometry heading (wheel encoders). The optional arena-based heading correction (`HEADING_FIX`, two white hits on one known wall) is off by default: offline it gave no measurable benefit; turn it on only for a comparison run.
+`mission.py` checks the robot before it shows `RIGHT to start`. If any check fails, the brick light turns red and the screen and log show `ARM REFUSED`, followed by one line for each failed check. The log also prints `result: ARM REFUSED: ...`. The messages stay on screen for 30 s, then the program ends without moving. Fix the listed items and run it again.
 
-After calibration: `python tools/suggest_config.py logs`. Review stdout as a unified diff; diagnostic values go to stderr. Use separate session log directories to avoid mixing calibrations.
+| Message | Fix |
+|---|---|
+| `COLOR_CONFIRMED is False` | Set it to `True` in `src/config.py` only after both spots PASS in step 6. |
+| `S3 RGB CAL_REV not v3-2026-11-17` / `S4 …` | That side was not calibrated on the current hardware. Steps 5 and 6 now print `RGB_CAL_REV = "…"` (left) and `RIGHT_RGB_CAL_REV = "…"` (right) next to the values. Paste those lines too. If the sensors are re-mounted, bump `HARDWARE_REV` in `src/config.py` and recalibrate both sides. |
+| `S4 RGB threshold missing` / `S4 signatures missing` | Paste `RIGHT_RGB_EDGE_BRIGHT` and `RIGHT_SIGNATURES` from the `CALIBRATION_SPOT = "right"` run. The right spot no longer borrows the left values. |
+| `S3/S4 signature bad: floor/white/finish` | A surface is missing from the pasted signatures. Re-run `calibrate_marker.py` for that spot. |
+| `S3/S4 threshold not between floor/white` | The threshold and signatures come from different runs. Paste both from the same run. |
+| `S3/S4 colour sensor missing` / `not readable` | Check the cable and port. |
+| `S1 touch sensor missing` / `not readable` | Check the touch cable on S1. |
+| `S1 pressed at start (stuck/tyre)` | Clear the plow and check that the touch sensor springs back. |
+| `USE_RIGHT_SENSOR is False` / `USE_TOUCH is False` | Set it back to `True`. |
+
+With the committed `src/config.py`, the gate refuses with `COLOR_CONFIRMED is False`, `S3 RGB CAL_REV not v3-2026-11-17`, `S4 RGB threshold missing`, `S4 RGB CAL_REV not v3-2026-11-17`, and `S4 signatures missing`. Steps 5 and 6 must be completed first.
+
+The sensor checks (S1, S3, S4 readable, S1 not pressed, `USE_TOUCH` on) run again right after RIGHT is released. A refusal can therefore appear after the start press. In that case nothing moves.
+
+Additional run behaviour:
+
+- **Start:** If RIGHT is already held when the prompt appears, release it and press it again.
+- **Failed turns:** A failed turn prints `move timeout` / `move stalled` / `move no progress`, then `turn FAILED: x of y raw deg`. The robot brakes and replans. After three failed turns, the result is `ABORT ('turn failed 3 times',)`.
+- **Start on a line:** If the robot starts on a line and the reverse is jammed or times out, it prints `start reverse <why> -> abort`, and the result is `ABORT ('startup reverse ...')`.
+- **Delivery release:** The delivery release uses the guarded reverse. If it cannot back at least 74 mm away from the tyre, it prints `release: retreat N mm < 74 mm needed, stop` and ends with `DELIVERY_UNCONFIRMED (release blocked)`.
+- **Blocked-lane retry:** The retry can print `reanchor: approach ... -> skip` or `line square: inconsistent with wall ... rejected`. In both cases it skips that wall instead of squaring on an unverified line.
+
+The motion probe timestamps observed touch transitions at roughly 10 ms intervals. A release still open when motion stops is counted through the last sample. The turn probe’s encoder heading estimates motion from the wheels. Use the floor tape to measure the physical residual.
 
 ## Sim-only starting points
 

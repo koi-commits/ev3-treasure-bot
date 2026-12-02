@@ -72,7 +72,7 @@ class Value:
 
     def __await__(self):
         cost = SIM_HOLDER.sim.read_cost_ms
-        if cost:
+        if cost and not SIM_HOLDER.sim.free_read():   # pre-start (arming) reads take no sim time
             yield ("sleep", cost)
         return self.fn()
 
@@ -93,10 +93,18 @@ class Until:
 # -------------------------------------------------------------------
 # 表面
 # -------------------------------------------------------------------
-FLOOR = {"refl": 0.7, "rgb": (5, 5, 5)}
-WHITE = {"refl": 12.0, "rgb": (24, 23, 22)}
-RED_MARK = {"refl": 8.0, "rgb": (20, 7, 6)}       # 故意让反射率 > 边界阈值 6.35
-BLUE_MARK = {"refl": 4.0, "rgb": (5, 8, 16)}
+FLOOR = {"refl": 3.3, "rgb": (5, 5, 5)}
+WHITE = {"refl": 33.2, "rgb": (24, 23, 22)}
+RED_MARK = {"refl": 22.6, "rgb": (20, 7, 6)}       # Synthetic, above the floor/line midpoint.
+PRINTED_RED_MARK = dict(RED_MARK, white_one=True)
+BLUE_MARK = {"refl": 12.0, "rgb": (5, 8, 16)}
+RIGHT_REFLECTION = (4.3, 78.5)
+LAB_TURN_BIAS_DEG = 1.35  # Positive in DriveBase coordinates (clockwise).
+
+
+def effective_turn_axle(rate):
+    fraction = max(0.0, min(1.0, (abs(rate) - 90.0) / 50.0))
+    return 103.7 - fraction * 8.0
 
 
 class SimTimeout(Exception):
@@ -120,7 +128,7 @@ GEOM = dict(
     v_far=80.0,         # V 形臂远端 = cb + 80 = 107
     v_apex_y=8.0,       # V 形臂近端半宽
     v_tip_y=float(_cfg.PLOW_TIP_HALF_MM),       # V 形臂远端半宽 = 侧墙中心线（config：56）
-    wall_far=float(_cfg.PLOW_FRONT_MM) - 27.0,  # 侧墙前端 = cb + wall_far = PLOW_FRONT_MM（实测 143）
+    wall_far=116.0,     # Original plow fixture, 143 mm from axle.
     bumper_x=38.0,      # 触碰挡板 = cb + 38 = 65（+ r 33.5 = 98.5 ≈ OBJ_LEAD 100）
     bumper_half=25.0,   # 触碰挡板半宽
     apex=70.0,          # 旧模型：V 形推板顶点（口袋最深处）
@@ -128,6 +136,22 @@ GEOM = dict(
     plow_half=65.0,     # 旧模型：臂尖半宽
     side_plates=True,   # 车身侧面延长板：封住"臂外侧 + 车头"形成的凹角
 )
+
+
+# Real-robot measurements (lab, 2026-12-01). src/config.py is owned by the lab branch, so
+# these live here and the reports apply them as config overrides + a sim geometry override.
+# Seated tyre centre 120 mm ahead of the axle (touch pressed), plow front 150 mm: the seated
+# tyre protrudes ~3.5 mm past the plow tips.
+LAB_ARENA = (1100, 730)
+LAB_GEOMETRY = dict(OBJ_LEAD_MM=120.0, PLOW_FRONT_MM=150.0)
+
+
+def lab_geom(obj_lead=LAB_GEOMETRY["OBJ_LEAD_MM"], plow_front=LAB_GEOMETRY["PLOW_FRONT_MM"],
+             tire_r=float(_cfg.TIRE_RADIUS_MM)):
+    """GEOM overrides for a measured plow: bumper so that the seated tyre centre is at
+    obj_lead (cb + bumper_x + r), side walls ending at plow_front."""
+    cb = GEOM["cb"]
+    return dict(bumper_x=obj_lead - cb - tire_r, wall_far=plow_front - cb)
 
 
 class Sim:
@@ -139,7 +163,8 @@ class Sim:
                  geom=None, contact_mu=0.3, load_noise=2.5, coast_decel=900.0, brake_decel=2000.0,
                  legacy_objects=False, sensor_lat=None, battery_mv=7480,
                  battery_events=(), gyro_drift_dpm=1.0, gyro_noise=0.5,
-                 touch_eps=1.0, odo_angle_noise=0.08, right_sensor=None):
+                 touch_eps=1.0, odo_angle_noise=0.08, right_sensor=None, turn_slip_sd=0.0,
+                 carry_walk_deg=0.0, lab_turns=False, turn_bias=None, right_gain=True):
         self.W, self.H, self.band = W, H, band
         self.outside = FLOOR if outside == "floor" else WHITE
         self.x, self.y, self.th = start
@@ -210,18 +235,49 @@ class Sim:
         self.odo_angle_noise = odo_angle_noise
         # 只在开启时才建：MicroPython 的 _Random 替身会重设全局随机序列
         self._odo_rng = _Random(seed * 7919 + 101) if odo_angle_noise else None
+        # 原地转打滑（无陀螺时航向漂移的主要来源）：每次 drive.turn() 抽一个比例误差
+        # N(0, turn_slip_sd)，真实转角 = 编码器转角 × (1 + 误差)。默认 0（旧测试不变）。
+        self.turn_slip_sd = turn_slip_sd
+        self.turn_slip = 0.0
+        self.lab_turns = lab_turns
+        self.turn_bias = (LAB_TURN_BIAS_DEG if lab_turns else 0.0) if turn_bias is None else turn_bias
+        self.right_gain = right_gain
+        self.inplace_accel = turn_accel
+        # 推着轮胎时的额外打滑：触碰按着时航向随机游走，每 100 mm 行程 sd carry_walk_deg（默认 0）。
+        self.carry_walk_deg = carry_walk_deg
+        self._slip_rng = _Random(seed * 104729 + 7) if (turn_slip_sd or carry_walk_deg) else None
         # 触碰挡板：由 step() 每步更新（mock 的 TouchSensor.pressed() 读这个属性）
         self.touch_pressed = False
         self.touch_eps = touch_eps
         # 可选采样钩子，供学习数据收集使用。默认关闭，既有测试/脚本行为不变。
         # 签名 hook(sim)；采集器不得改写运动/接触状态。
         self.step_hook = None
+        # Fault injection (tests only): (t_from_ms, t_to_ms) windows in which
+        # in-place turns / reverse motion are jammed (no motion, motors stalled).
+        self.jam_turns = None
+        self.jam_reverse = None
+        self.touch_forced = None        # (t_from, t_to): touch reads pressed
+        self.right_unplug_at = None     # from this time S4 reads raise OSError
+        # harness sets this for mission.py: sensor reads before drive.reset() (the
+        # arming checks) take no sim time and no noise, so they do not shift the
+        # noise stream of every pinned trajectory. cmd_reset() ends it.
+        self.free_reads_until_reset = False
+        self.reset_done = False
         SIM_HOLDER.sim = self
 
     # ---------------------------------------------------------- surface
     def surface_at(self, px, py):
         for (x0, y0, x1, y1, surf) in self.markers:
             if x0 <= px <= x1 and y0 <= py <= y1:
+                if surf.get("white_one"):
+                    # Model the centered white stem, flag and foot. Print
+                    # dimensions are an assumption within the measured square.
+                    x = px - (x0 + x1) / 2
+                    y = py - (y0 + y1) / 2
+                    if ((-3 <= x <= 3 and -22 <= y <= 22)
+                            or (-10 <= x <= 3 and 15 <= y <= 22)
+                            or (-10 <= x <= 10 and -22 <= y <= -16)):
+                        return WHITE
                 return surf
         inside = 0 <= px <= self.W and 0 <= py <= self.H
         if inside:
@@ -250,14 +306,27 @@ class Sim:
             for i in range(3):
                 rgb[i] += s["rgb"][i]
         n = len(pts)
-        return refl / n, [c / n for c in rgb]
+        refl /= n
+        if which == 1 and self.right_gain:
+            black, white = RIGHT_REFLECTION
+            refl = black + (refl - FLOOR["refl"]) * (white - black) / (WHITE["refl"] - FLOOR["refl"])
+        return refl, [c / n for c in rgb]
+
+    def free_read(self):
+        return self.t == 0 or (self.free_reads_until_reset and not self.reset_done)
 
     def read_sensor(self, kind, which=0):
         self.reads += 1
         if which == 1 and self.right_sensor is None:
             raise OSError("no right color sensor in this sim")
+        if which == 1 and self.right_unplug_at is not None and self.t >= self.right_unplug_at:
+            raise OSError("S4 unplugged (fault injection)")
         refl, rgb = self._spot(which)
         g = self.rng.gauss
+        if self.free_read():
+            # Pre-start reads (mission.py arming check) are noise-free so they do
+            # not shift the noise stream of every pinned trajectory.
+            g = lambda mu, sd: mu
         if kind == "reflection":
             return max(0.0, round(refl + g(0, self.noise), 1))
         if kind == "rgb":
@@ -270,10 +339,11 @@ class Sim:
         raise NotImplementedError(kind)
 
     # ---------------------------------------------------------- commands
-    def cmd_drive(self, v, w):
+    def cmd_drive(self, v, w, turn_accel=None):
         self.man = None
         self.stop_mode = None
         self.cmd_v, self.cmd_w = float(v), float(w)
+        self.inplace_accel = self.turn_accel if turn_accel is None else turn_accel
 
     def cmd_stop(self, mode="coast"):
         """Pybricks: stop()=滑行(coast)，brake()=被动制动，hold()=主动保持。都不是瞬间停。"""
@@ -285,7 +355,16 @@ class Sim:
         self.stop_mode = None
         self.man = {"kind": "d", "start": self.dist_acc, "target": mm, "speed": abs(speed)}
 
-    def cmd_turn(self, deg, rate):
+    def cmd_turn(self, deg, rate, turn_accel=None):
+        slip = self._slip_rng.gauss(0, self.turn_slip_sd) if self.turn_slip_sd else 0.0
+        if self.lab_turns:
+            slip += 103.7 / effective_turn_axle(rate) - 1.0
+        if self.turn_bias and abs(deg) >= abs(self.turn_bias):
+            # Spread the measured clockwise bias over the encoder span so
+            # interrupted turns accumulate the fraction actually driven.
+            slip += self.turn_bias * self.ts / deg
+        self.turn_slip = slip
+        self.inplace_accel = self.turn_accel if turn_accel is None else turn_accel
         self.stop_mode = None
         self.man = {"kind": "a", "start": self.ang_acc, "target": deg, "speed": abs(rate)}
 
@@ -293,6 +372,7 @@ class Sim:
         return self.man is None
 
     def cmd_reset(self, d=0, a=0):
+        self.reset_done = True
         self.cmd_stop("hold")
         self.v = self.w = 0.0
         self.dist_acc, self.ang_acc = d / self.ds, a / self.ts
@@ -406,7 +486,7 @@ class Sim:
             self.man = None
             self.w = 0.0
             return 0.0, 0.0
-        sp = min(m["speed"], math.sqrt(2 * self.turn_accel * rem) + 3)
+        sp = min(m["speed"], math.sqrt(2 * self.inplace_accel * rem) + 3)
         return 0.0, math.copysign(sp, m["target"])
 
     def _blocked(self, nx, ny, nth):
@@ -426,16 +506,32 @@ class Sim:
             dw = dec * dt
         else:
             dv = self.accel * dt
-            dw = self.turn_accel * dt
+            dw = self.inplace_accel * dt
         v0 = self.v
         self.v += max(-dv, min(dv, tv - self.v))
         self.w += max(-dw, min(dw, tw - self.w))
         self.acc_v = (self.v - v0) / dt
 
-        nth = self.th - math.radians(self.w) * dt
+        slip = self.turn_slip if (self.man is not None and self.man["kind"] == "a") else 0.0
+        nth = self.th - math.radians(self.w) * dt * (1.0 + slip)
+        if self.carry_walk_deg and self.touch_pressed and self.v:
+            step_mm = abs(self.v) * dt
+            nth += math.radians(self._slip_rng.gauss(0, self.carry_walk_deg) * math.sqrt(step_mm / 100.0))
         nx = self.x + self.v * dt * math.cos(nth)
         ny = self.y + self.v * dt * math.sin(nth)
-        if self.v > 0 and (self._blocked(nx, ny, nth) or self._immovable_contact(nx, ny, nth)):
+        jam = None
+        if self.jam_turns and self.jam_turns[0] <= self.t <= self.jam_turns[1] and self.w and not self.v:
+            jam = "turn"
+        if self.jam_reverse and self.jam_reverse[0] <= self.t <= self.jam_reverse[1] and self.v < 0:
+            jam = "reverse"
+        if jam is not None:
+            # The wheels cannot turn: no pose change and no encoder change.
+            self.block_ms += dt_ms
+            nx, ny, nth = self.x, self.y, self.th
+            moved = 0.0
+            self.w = 0.0 if jam == "turn" else self.w
+            self.v = 0.0 if jam == "reverse" else self.v
+        elif self.v > 0 and (self._blocked(nx, ny, nth) or self._immovable_contact(nx, ny, nth)):
             self.block_ms += dt_ms
             nx, ny = self.x, self.y
             moved = 0.0
