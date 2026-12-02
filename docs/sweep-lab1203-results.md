@@ -18,8 +18,8 @@ Run `python tests/sweep_report.py --jobs 2`. Add `--offset 50` for the held-out 
 | CW | Held-out | all | 150 | 15 | 11 | 17 | 0 | 1 | 79.6% |
 | CCW | Standard | centre | 50 | 1 | 10 | 5 | 0 | 0 | 61.6% |
 | CCW | Standard | near_edge | 50 | 0 | 9 | 10 | 0 | 0 | 66.5% |
-| CCW | Standard | corner | 50 | 1 | 21 | 2 | 0 | 0 | 69.2% |
-| CCW | Standard | all | 150 | 2 | 40 | 17 | 0 | 0 | 65.8% |
+| CCW | Standard | corner | 50 | 0 | 27 | 2 | 0 | 0 | 61.8% |
+| CCW | Standard | all | 150 | 1 | 46 | 17 | 0 | 0 | 63.3% |
 | CCW | Held-out | centre | 50 | 1 | 7 | 2 | 0 | 0 | 64.9% |
 | CCW | Held-out | near_edge | 50 | 0 | 10 | 11 | 0 | 0 | 65.4% |
 | CCW | Held-out | corner | 50 | 0 | 27 | 2 | 0 | 0 | 56.4% |
@@ -29,30 +29,30 @@ Robot exits count both wheels simultaneously outside the tape. Never touched is 
 
 | Exclusive outcome | CW standard | CW held-out | CCW standard | CCW held-out |
 |---|---:|---:|---:|---:|
-| delivered (strict) | 14 | 15 | 2 | 1 |
+| delivered (strict) | 14 | 15 | 1 | 1 |
 | delivered (within MARKER_SIDE_MM) | 1 | 1 | 0 | 0 |
 | delivery unconfirmed | 0 | 0 | 0 | 0 |
-| false delivered | 10 | 7 | 4 | 2 |
+| false delivered | 10 | 7 | 3 | 2 |
 | tyre pushed out | 23 | 17 | 17 | 15 |
 | robot left arena | 0 | 0 | 0 | 0 |
-| tyre lost and never recaptured | 24 | 32 | 14 | 8 |
+| tyre lost and never recaptured | 24 | 32 | 11 | 8 |
 | marker never found | 23 | 37 | 12 | 12 |
 | timeout | 0 | 0 | 0 | 0 |
 | crash/exception | 0 | 0 | 0 | 0 |
-| other | 55 | 41 | 101 | 112 |
+| other | 55 | 41 | 106 | 112 |
 | **Total** | **150** | **150** | **150** | **150** |
 
 | Other outcome | Phase | Terminal rule | CW standard | CW held-out | CCW standard | CCW held-out |
 |---|---|---|---:|---:|---:|---:|
-| blocked lane change | lane_change | fenced retreat made less than 5 mm progress | 24 | 14 | 31 | 47 |
+| blocked lane change | lane_change | fenced retreat made less than 5 mm progress | 24 | 14 | 33 | 47 |
 | blocked lane change | lane_change | rear clearance below 5 mm | 0 | 0 | 1 | 0 |
-| boundary / map disagreement | lane_emergency | white observation exceeds map tolerance | 16 | 16 | 59 | 57 |
-| contact without capture | lane_emergency | available sweep passes exhausted | 2 | 0 | 1 | 0 |
+| boundary / map disagreement | lane_emergency | white observation exceeds map tolerance | 16 | 16 | 62 | 57 |
+| contact without capture | lane_emergency | available sweep passes exhausted | 2 | 0 | 0 | 0 |
 | contact without capture | lane_square | available sweep passes exhausted | 1 | 6 | 0 | 0 |
 | localization failed | early_drop | reverse release fails rear or footprint guard | 0 | 0 | 1 | 0 |
 | localization failed | loc_drive | localization attempts exhausted | 0 | 0 | 0 | 1 |
-| localization failed | loc_drive | no verified inward retreat for another survey | 5 | 5 | 6 | 7 |
+| localization failed | loc_drive | no verified inward retreat for another survey | 5 | 5 | 7 | 7 |
 | localization failed | loc_square | localization attempts exhausted | 3 | 0 | 1 | 0 |
 | localization failed | loc_square | no verified inward retreat for another survey | 1 | 0 | 0 | 0 |
 | localization failed | seek | localization attempts exhausted | 3 | 0 | 1 | 0 |
-| **Total** | | | 55 | 41 | 101 | 112 |
+| **Total** | | | 55 | 41 | 106 | 112 |
