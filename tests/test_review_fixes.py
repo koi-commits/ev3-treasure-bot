@@ -308,7 +308,7 @@ class BlockedLaneRetryTests(unittest.TestCase):
             a.set_wall(k, side, v)
         return a
 
-    def env(self, moved, line_at=None, start=(500.0, 365.0)):
+    def env(self, moved, line_at=None, start=(500.0, 365.0), trusted=True):
         """Robot at (500, 365) heading 0 (wall k0 s1 at x = 1100 ahead).
         line_at: point the left spot's line maps to, or None (no line seen)."""
         from fsm import wrap180
@@ -316,7 +316,7 @@ class BlockedLaneRetryTests(unittest.TestCase):
         a = self.arena()
         calls = []
         o = NS(x=start[0], y=start[1], heading=0.0)
-        ctx = NS(arena=a, odom=o, captured=False, anchor_pt="A")
+        ctx = NS(arena=a, odom=o, odom_trusted=trusted, captured=False, anchor_pt="A")
 
         async def grid_turn_to(h):
             o.heading = h
@@ -347,7 +347,8 @@ class BlockedLaneRetryTests(unittest.TestCase):
             return line_at if line_at is not None else (x + d, y)
 
         cfg = NS(SENSOR_OFFSET_MM=67, PLOW_FRONT_MM=150.0, GRID_LOC_SPEED=60.0,
-                 GRID_RETRY_APPROACH_TOL_MM=10.0, GRID_RETRY_WALL_TOL_MM=60.0)
+                 GRID_RETRY_APPROACH_TOL_MM=10.0, GRID_RETRY_WALL_TOL_MM=60.0,
+                 GRID_EMERGENCY_FIX_MM=150.0)
         env = mission_functions("grid_reanchor_after_block", "line_on_wall", "sensor_samples",
                                 ctx=ctx, config=cfg, grid_turn_to=grid_turn_to,
                                 grid_straight=grid_straight, grid_square_known=grid_square_known,
@@ -724,7 +725,7 @@ class RetryEvidenceTests(unittest.TestCase):
         self.assertEqual(r, "blocked")
         self.assertEqual([c for c in calls if c[0] == "square"], [])
 
-    def strict(self, pl, pr, dl=10.0, dr=10.0):
+    def strict(self, pl, pr, dl=10.0, dr=10.0, trusted=True, phase="lane_change"):
         from boundary import Arena
         from fsm import wrap180
         from mission_consts import SPOTS
@@ -733,7 +734,7 @@ class RetryEvidenceTests(unittest.TestCase):
             a.set_wall(k, side, v)
         o = NS(x=pl[0], y=pl[1], heading=0.0, k=1.0, raw=0.0, corrected=[])
         o.correct_heading = o.corrected.append
-        ctx = NS(arena=a, odom=o, captured=False, square_tries=0, phase="lane_change",
+        ctx = NS(arena=a, odom=o, odom_trusted=trusted, captured=False, square_tries=0, phase=phase,
                  anchor_pt=None, retreat_used=99.0, pos_fixes=0, pos_fix_sum=0.0,
                  square_fixes=0, square_fix_sum=0.0)
         learned = []
@@ -747,7 +748,7 @@ class RetryEvidenceTests(unittest.TestCase):
 
         cfg = NS(GRID_SQUARE_BACK_MM=40.0, GRID_LOC_SQUARE_MAX_DEG=35.0, SQUARE_MAX_FIX_DEG=15.0,
                  SQUARE_MIN_FIX_DEG=0.5, GRID_REANCHOR_ROTATE=True, GRID_POS_FIX_MAX_MM=60.0,
-                 SENSOR_LATERAL_MM=32, SENSOR_RIGHT_LATERAL_MM=-32)
+                 GRID_EMERGENCY_FIX_MM=150.0, SENSOR_LATERAL_MM=32, SENSOR_RIGHT_LATERAL_MM=-32)
         env = mission_functions("grid_square_known", "square_heading", ctx=ctx, config=cfg,
                                 square_measure=square_measure, ahead=ahead, SPOTS=SPOTS,
                                 learn_turn_scale=learned.append, ev=lambda *a: None,
@@ -772,6 +773,38 @@ class RetryEvidenceTests(unittest.TestCase):
         self.assertEqual(r, "ok")
         self.assertEqual(ctx.retreat_used, 0.0)
 
+    def test_large_drift_can_reanchor_only_the_normal_coordinate(self):
+        # Both spots map 100 mm short of the actual wall after a guard escape.
+        pose = (1100.0 - 67.0 - 100.0, 365.0, 0.0)
+        result, ctx, learned = self.strict(pose, pose, trusted=False)
+        self.assertEqual(result, "ok")
+        self.assertAlmostEqual(ctx.odom.x, 1100.0 - 67.0)
+        self.assertEqual(ctx.odom.y, pose[1])
+        self.assertFalse(ctx.odom_trusted)
+        self.assertEqual(ctx.retreat_used, 0.0)
+        self.assertEqual(learned, [])
+
+    def test_untrusted_odometry_still_rejects_a_corner_hit(self):
+        pose = (1100.0 - 67.0 - 100.0, 700.0, 0.0)
+        result, ctx, learned = self.strict(pose, pose, trusted=False)
+        self.assertEqual(result, "none")
+        self.assertEqual(ctx.odom.x, pose[0])
+        self.assertEqual(ctx.retreat_used, 99.0)
+
+    def test_retry_can_reach_squaring_despite_large_map_disagreement(self):
+        for trusted in (True, False):
+            with self.subTest(trusted=trusted):
+                env, _ = self.retry_env(moved=0.0, line_at=(1000.0, 365.0), trusted=trusted)
+                self.assertEqual(asyncio.run(env["line_on_wall"](0, 1)), not trusted)
+
+    def test_trusted_position_correction_keeps_its_caps(self):
+        pose = (1100.0 - 67.0 - 50.0, 365.0, 0.0)
+        for phase, cap in (("lane_change", 15.0), ("loc_square", 35.0)):
+            with self.subTest(phase=phase):
+                result, ctx, _ = self.strict(pose, pose, phase=phase)
+                self.assertEqual(result, "ok")
+                self.assertAlmostEqual(ctx.odom.x - pose[0], cap)
+
 
 # ------------------------------------------------------------------ R6
 class RetryTargetTests(unittest.TestCase):
@@ -785,3 +818,90 @@ class RetryTargetTests(unittest.TestCase):
         r = asyncio.run(env["grid_reanchor_after_block"]())
         self.assertEqual(r, "ok")
         self.assertEqual([c for c in calls if c[0] == "square"], [("square", 1, 0, True)])
+
+
+class NonGridReleaseTests(unittest.TestCase):
+    def delivery(self, x, mapped=True, trusted=True):
+        from boundary import Boundary
+        from harness import fresh_config
+
+        b = Boundary(0.0, 1100, 730) if mapped else None
+        if b is not None:
+            b.bounds[0] = [0.0, 1100.0]
+        cfg = fresh_config()
+        ctx = NS(grid=False, arena=None, boundary=b, odom_trusted=trusted, localized=False,
+                 odom=NS(x=x, y=365.0, heading=0.0), carrying=True, captured=True,
+                 target=(900.0, 365.0), pressed_n=3, stall_ms=0)
+        origin = x
+        speed = 0.0
+
+        async def deliver():
+            return "odometry"
+
+        async def noop():
+            pass
+
+        async def wait(ms):
+            ctx.odom.x += speed * ms / 1000.0
+
+        def hold_heading(v, heading):
+            nonlocal speed
+            speed = v
+
+        env = mission_functions(
+            "deliver_capture", "grid_release_delivered", "release_clearance", "grid_release",
+            "grid_straight", "grid_reverse_room", "rear_room", "grid_reverse_ok",
+            "boundary_point_margin", "slow_speed", "ahead", ctx=ctx, config=cfg,
+            drive=NS(brake=lambda: None, distance=lambda: ctx.odom.x - origin),
+            ev3=NS(light=NS(on=lambda c: None), speaker=NS(beep=lambda *a: None)),
+            Color=NS(GREEN=1), compute_target=lambda: None, marker_center=lambda: None,
+            deliver=deliver, odom_update=noop, tick=noop, flush_log=lambda: None,
+            wait=wait, hold_heading=hold_heading, PERIOD=50,
+            ev=lambda *a: None, wrap180=lambda h: (h + 180.0) % 360.0 - 180.0,
+            pi=math.pi, cos=math.cos, sin=math.sin)
+        return asyncio.run(env["deliver_capture"]()), origin - ctx.odom.x
+
+    def test_rear_wall_blocks_non_grid_delivery_release(self):
+        result, moved = self.delivery(x=135.0)
+        self.assertEqual(result, "DELIVERY_UNCONFIRMED (release blocked)")
+        self.assertGreater(moved, 0.0)
+        self.assertLessEqual(moved, 20.0)
+
+    def test_clear_non_grid_delivery_completes_release(self):
+        result, moved = self.delivery(x=400.0)
+        self.assertTrue(result.startswith("DELIVERED"))
+        self.assertGreaterEqual(moved, 149.0)
+
+    def test_missing_or_untrusted_map_prevents_release_motion(self):
+        for mapped, trusted in ((False, True), (True, False)):
+            with self.subTest(mapped=mapped, trusted=trusted):
+                result, moved = self.delivery(x=400.0, mapped=mapped, trusted=trusted)
+                self.assertEqual(result, "DELIVERY_UNCONFIRMED (release blocked)")
+                self.assertEqual(moved, 0.0)
+
+
+class TurnCalibrationGuardTests(unittest.TestCase):
+    def test_blocked_retreat_does_not_start_unsafe_full_turn(self):
+        from boundary import Arena
+
+        calls = []
+        a = Arena(0.0, 1100, 730)
+        a.set_wall(0, 1, 1100.0)
+        ctx = NS(arena=a, odom=NS(x=1033.0, y=365.0, heading=0.0, raw=0.0), white_backoff=0.0)
+
+        async def grid_straight(distance):
+            calls.append(("guarded reverse", distance))
+            return 0.0
+
+        async def rotate(degrees):
+            self.fail("calibration commanded a turn after the blocked retreat")
+
+        cfg = NS(GRID_TURN_CAL_BACK_MM=110.0, GRID_ROT_OVERHANG_MM=10.0,
+                 PLOW_FRONT_MM=150.0, PLOW_TIP_HALF_MM=80.0,
+                 GRID_WHEEL_Y_MM=52.0, GRID_WHEEL_OVER_MM=15.0)
+        env = mission_functions("turn_scale_cal", "turn_ok", "grid_wheels_ok", "plow_ok",
+                                "plow_margin", "ahead", ctx=ctx, config=cfg,
+                                grid_straight=grid_straight, rotate=rotate,
+                                pi=math.pi, cos=math.cos, sin=math.sin, ev=lambda *a: None)
+        asyncio.run(env["turn_scale_cal"](0.0))
+        self.assertEqual(calls, [("guarded reverse", -110.0)])
