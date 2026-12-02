@@ -322,8 +322,17 @@ class BlockedLaneRetryTests(unittest.TestCase):
             o.heading = h
             return "ok"
 
+        def geofence_grid():
+            # As the real guard for a square-on approach: plow front + margin.
+            rooms = [a.offset(k, sd, o.x, o.y) for k in (0, 1) for sd in (0, 1)
+                     if abs(wrap180(a.heading(k, sd) - o.heading)) < 1.0]
+            return rooms[0] - cfg.PLOW_FRONT_MM - 20.0
+
         async def grid_straight(mm, speed=None):
             calls.append(("straight", round(mm)))
+            if moved == "guard":
+                # Guarded move: stops ~3 mm before the fence.
+                return max(0.0, min(mm, geofence_grid() - 3.0))
             return moved
 
         async def grid_square_known(k, side, at_line, max_fix=None, strict=False):
@@ -342,6 +351,7 @@ class BlockedLaneRetryTests(unittest.TestCase):
         env = mission_functions("grid_reanchor_after_block", "line_on_wall", "sensor_samples",
                                 ctx=ctx, config=cfg, grid_turn_to=grid_turn_to,
                                 grid_straight=grid_straight, grid_square_known=grid_square_known,
+                                geofence_grid=geofence_grid,
                                 tick=tick, ahead=ahead, SPOTS=SPOTS, wrap180=wrap180,
                                 is_boundary_left=lambda s: s.white, ev=lambda *a: calls.append(a))
         return env, calls
@@ -761,3 +771,17 @@ class RetryEvidenceTests(unittest.TestCase):
         r, ctx, learned = self.strict(pose, pose)
         self.assertEqual(r, "ok")
         self.assertEqual(ctx.retreat_used, 0.0)
+
+
+# ------------------------------------------------------------------ R6
+class RetryTargetTests(unittest.TestCase):
+    """Re-review #6: the retry requested room - PLOW_FRONT_MM while the guard
+    stops GEOFENCE_MARGIN_MM earlier, so a completed guarded approach looked
+    20 mm short and a reachable wall was skipped."""
+
+    def test_guarded_approach_to_a_reachable_wall_squares(self):
+        helper = BlockedLaneRetryTests("test_zero_distance_approach_does_not_square")
+        env, calls = helper.env(moved="guard")
+        r = asyncio.run(env["grid_reanchor_after_block"]())
+        self.assertEqual(r, "ok")
+        self.assertEqual([c for c in calls if c[0] == "square"], [("square", 1, 0, True)])

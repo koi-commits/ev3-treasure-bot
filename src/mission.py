@@ -3717,8 +3717,10 @@ async def grid_reanchor_after_block():
             continue
         if await grid_turn_to(a.heading(k, side)) == "blocked":
             continue
-        room = a.offset(k, side, o.x, o.y)
-        want = max(0.0, room - config.PLOW_FRONT_MM)
+        # Re-review #6: request exactly what the forward guard allows (plow
+        # clearance minus GEOFENCE_MARGIN_MM), so a reachable wall is not
+        # rejected because the guard stopped 20 mm before a further target.
+        want = max(0.0, geofence_grid())
         moved = await grid_straight(want, config.GRID_LOC_SPEED)
         if ctx.captured:
             return "capture"
