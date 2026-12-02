@@ -24,8 +24,11 @@ MISSION_KEYS = ("time_ms", "max_white_run_mm", "twists", "lost", "overruns", "st
 
 
 def parse(path):
-    txt = open(path, encoding="utf-8", errors="replace").read()
-    name = os.path.basename(path)
+    with open(path, encoding="utf-8", errors="replace") as source:
+        return parse_text(source.read(), os.path.basename(path))
+
+
+def parse_text(txt, name):
     rows = []
     if "==== SUMMARY ====" in txt:
         d = {"file": name, "kind": "mission"}
@@ -33,8 +36,10 @@ def parse(path):
             if line.startswith("result:"):
                 d["result"] = line[8:].strip()
             if line.startswith("mode "):
-                d["mode"] = line.split()[1]
-                d["sense"] = line.split()[3] if len(line.split()) > 3 else ""
+                fields = line.split()
+                if len(fields) > 1:
+                    d["mode"] = fields[1]
+                    d["sense"] = fields[3] if len(fields) > 3 else ""
             m = re.search(r"white_frac ([0-9.]+)", line)
             if m:
                 d["white_frac"] = m.group(1)
