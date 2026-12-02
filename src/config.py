@@ -24,8 +24,8 @@ from pybricks.parameters import Direction, Port
 # 1. Ports  —— 已由 src/diag.py 实机扫描确认
 # ============================================================
 # 2026-11-17 硬件 v3（官方 Robot Educator 驱动底座）：端口全部重排，尚未在实物上复核。
-LEFT_MOTOR_PORT = Port.B        # [TBD] 左轮 B（旧底盘为 A）
-RIGHT_MOTOR_PORT = Port.C       # [TBD] 右轮 C（旧底盘为 D）
+LEFT_MOTOR_PORT = Port.C        # 左轮 C（2026-12-01 实机：L=B/R=C 时 drive.turn(+90) 逆时针，对调后顺时针对）
+RIGHT_MOTOR_PORT = Port.B       # 右轮 B（同上；实测左口 297 deg、右口 296 deg，均 2.0 s）
 COLOR_SENSOR_PORT = Port.S3     # 左侧朝下颜色传感器（巡线用这一个，边在左侧）
 COLOR_SENSOR_RIGHT_PORT = Port.S4  # 右侧朝下颜色传感器（2026-11-24 新增；缺了 hardware.color_right = None）
 TOUCH_SENSOR_PORT = Port.S1     # [TBD] 触感：V 形推板顶点（口袋深处）
@@ -52,9 +52,9 @@ GEARS = None                    # [TBD] v3 官方底座看着是直连，未拆�
 #    axle_track:     转不够   -> 调大；转过头 -> 调小
 #    先调 wheel_diameter，再调 axle_track。
 # ============================================================
-WHEEL_DIAMETER_MM = 55.5        # [TBD] Pybricks Robot Educator 示例值，未在 v3 实物上量
-AXLE_TRACK_MM = 104.0           # [TBD] 同上（两轮触地点中心距）；probe_new_hw.py c 段可修正
-GEOMETRY_CONFIRMED = False
+WHEEL_DIAMETER_MM = 54.7        # measured 2026-12-01 (geometry_3): 1000 mm -> 985 mm
+AXLE_TRACK_MM = 103.7           # 2026-12-01: +360 over 25 deg at 110.9 -> 103.7; confirm at mission turn settings
+GEOMETRY_CONFIRMED = True       # 2026-12-01: 1000->985 mm, 720->675 deg; re-test 720 dead on
 
 # ============================================================
 # 4. Test motion profile —— 阶段一刻意保守 (low speed first)
@@ -72,14 +72,14 @@ TEST_DRIVE_TIME_MS = 2000       # drive() 连续行驶测试时长
 # 5. Color sensor
 #    安装高度建议先试 5–10 mm 离地，需实测确认最稳定的高度。
 # ============================================================
-SENSOR_HEIGHT_MM = None         # [TBD] 换底盘后要重新确认离地高度
+SENSOR_HEIGHT_MM = 7.0          # measured 2026-12-01 见下方几何段（重复定义，后者生效）
 SAMPLE_PERIOD_MS = 50           # 采样周期
 STATS_WINDOW = 20               # 滑动窗口样本数
 CAL_SAMPLES = 30                # 标定时每个表面取样数
 
 # ↓ 2026-11-17 换底盘后传感器位置/离地高度全变，下面两个数字全部失效，只当起点保留。
-BLACK_REFLECTION = 0.7          # [TBD - invalidated by chassis rebuild 2026-11-17]
-WHITE_REFLECTION = 12.0         # [TBD - invalidated by chassis rebuild 2026-11-17]
+BLACK_REFLECTION = 3.3          # measured 2026-12-01 左 S3（黑 3.1-3.6，n=30）
+WHITE_REFLECTION = 33.2         # measured 2026-12-01 左 S3（白 32.9-33.4）；右 S4 实测 4.3 / 78.5
 COLOR_CONFIRMED = False         # 重跑 calibrate.py / probe_live.py 后再改 True
 # 场地实测（src/probe_live.py，2026-11-03，手推过白边 30s）：
 #   low20=0.7  high20=11.5  span=10.7  —— 黑白分离 ~16 倍，过渡在 0.5s 内完成（很陡）
@@ -242,7 +242,7 @@ STALL_TURN_DEG = 60
 
 # 出界判定：凸（矩形）场地内，任何不见白的直线段都不可能长于对角线。
 # 直行超过 ARENA_DIAG_MM 仍未见白 -> 判定已在场外，朝最近见白位置返回并穿过白带。
-ARENA_DIAG_MM = 1580            # 实测场地内部 1236 x 723 mm -> 对角线 1432，乘 1.1
+ARENA_DIAG_MM = 1452            # measured 2026-12-01 场地内部 1100 x 730 mm -> 对角线 1320，乘 1.1
 RETURN_IN_MM = 150              # 穿过白带回到场内后再前进这么多
 
 # 到达终点 / 放下物体
@@ -261,17 +261,17 @@ SENSOR_LATERAL_MM = 32          # measured 2026-11-24 左光斑相对车体中�
 SENSOR_RIGHT_OFFSET_MM = 67     # measured 2026-11-24 右光斑前向距离
 SENSOR_RIGHT_LATERAL_MM = -32   # measured 2026-11-24 右光斑横向偏移（左为正 -> 右侧为负）；两光斑基线 64 mm
 USE_RIGHT_SENSOR = True         # False = 只用左传感器（对照 / 右传感器坏了）
-OBJ_LEAD_MM = 100               # [TBD] 物体坐进推板后，物体中心到两轮轴线中点的前向距离（M8）
-                                # 待复核：必须满足 OBJ_LEAD_MM + 33.5 <= PLOW_FRONT_MM
-PLOW_FRONT_MM = 143             # measured 2026-11-17 推板最前端到两轮轴线中点的前向距离（M11）
-                                # => 前横梁 CB = 143 - 116 = 27 mm（见 tests/sim.py GEOM）
+OBJ_LEAD_MM = 120               # measured 2026-12-01 物体坐进推板（顶住触感）后，物体中心到两轮轴线中点的前向距离（M8）
+                                # 注意：120 + 33.5 = 153.5 vs PLOW_FRONT 150 -> 轮胎可能外凸 ~3.5 mm（尺量误差内），见 TODO
+PLOW_FRONT_MM = 150             # measured 2026-12-01 推板最前端到两轮轴线中点的前向距离（M11；2026-11-17 为 143）
+                                # => 前横梁 CB = 150 - 116 = 34 mm（见 tests/sim.py GEOM，sim 由 PLOW_FRONT 反推侧墙）
 PLOW_MOUTH_MM = 105             # [TBD - design value for the 143 mm plow (walls at +-56 mm centre), measure on robot]
 # 由上面推出（不要单独改）：侧墙中心线的横向半宽 = 通口一半 + 半根梁（3.5 mm）= 56 mm。
 # 推板围栏（geofence）用它当推板前角，仿真 GEOM / 覆盖率统计也用它。
 PLOW_TIP_HALF_MM = PLOW_MOUTH_MM / 2.0 + 3.5
 TIRE_RADIUS_MM = 33.5           # measured 2026-11-17 目标物 = 平放 LEGO 轮胎 Ø67 x 33
 TIRE_DIAMETER_MM = 67.0
-SENSOR_HEIGHT_MM = 8.0          # measured 2026-11-17 颜色传感器镜面离地高度（只记录，不参与计算）
+SENSOR_HEIGHT_MM = 7.0          # measured 2026-12-01 颜色传感器镜面离地高度（左右各 7 mm；只记录）
 
 # 搜索：随机反弹覆盖（直行到边 -> 退 -> 随机转 100–170°）。不依赖几何标定。
 # （往返扫描线方案在仿真中成功率更低且有出界，已删除，见 docs/offline-2026-11-03.md）
@@ -295,7 +295,7 @@ CARRY_LOST_N = 12               # 推送中负载连续 12 个样本回落到空
 
 # 色标定位与交付几何
 MAP_MS = 9000                   # 首次确认终点后继续沿边走这么久，求色标中心与场地轴向
-MARKER_SIDE_MM = 150.0          # [TBD - measure the paper] 方形红纸边长；纸压在白色边界线上
+MARKER_SIDE_MM = 150.0          # measured 2026-12-01 方形红纸 150x150 mm，纸中间印白色"1"（压在白边线上）
 MARKER_SCAN_STEP_MM = 100.0     # 找色标时垂直撞边的沿墙步距（必须 <= 纸边长才能保证撞到）
 MARKER_PROBE_STEP_MM = 25.0     # 找到后沿墙小步探测纸的沿墙范围（再二分细化）
 APPROACH_STANDOFF_MM = 250      # 交付前先到目标点正前方（场内侧）这么远的待命点，再直线推进
@@ -397,9 +397,9 @@ MARKER_HIT_DEDUPE_MM = 15       # 相邻两次红点记录的最小间距
 MARKER_MIN_HITS = 3             # 少于这么多个红点就不认为"知道色标位置"
 MARKER_REJECT_MM = 150          # 距中位数超过这么远的红点当离群点丢掉
 
-# ---- 场地先验（[TBD] 实测：内部 1236 x 723 mm） ----
-ARENA_INTERIOR_W_MM = 1236
-ARENA_INTERIOR_H_MM = 723
+# ---- 场地先验（measured 2026-12-01：内部 1100 x 730 mm） ----
+ARENA_INTERIOR_W_MM = 1100
+ARENA_INTERIOR_H_MM = 730
 
 
 # ------------------------------------------------------------

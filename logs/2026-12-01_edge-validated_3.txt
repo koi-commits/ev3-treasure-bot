@@ -1,0 +1,19 @@
+[pbrun] hub=Platypus
+.\pbrun.cmd : Connected to Platypus (EV3 brick, firmware 4.1.2).
+所在位置 行:1 字符: 154
++ ... se); cd 'D:\ev3机器人作业\ev3-gh'; .\pbrun.cmd src\mission.py 2>&1 | Tee-O ...
++                                   ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (Connected to Pl...irmware 4.1.2).:String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+=== mission ===
+edge_to_finish
+Battery: 8288 mV
+sensing: mode=reflection refl_thr=18.25 rgb_thr=25.0 markers=('finish',) sensors=2
+RIGHT to start
+[     1] heading source: odometry (drive.angle)
+[     3] no marker -> follow only
+  trace refl=0.5 rgb=None lab=floor w=0 xy=(0,0) h=0
+  trace refl=0.2 rgb=None lab=floor w=0 xy=(88,0) h=-0
+  trace refl=0.1 rgb=None lab=floor w=0 xy=(180,0) h=0
+The hub disconnected (the hub stopped answering).
