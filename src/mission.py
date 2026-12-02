@@ -35,6 +35,7 @@ mission.py — 完整自主任务。逻辑全部【离线验证，待实机验�
 """
 
 import config
+from arming import calibration_problems, sensor_problems
 from common import aread, battery_check, log, require_gyro_sign, wait_for_button
 from fsm import (CLEAR, CRUISE, ESCAPE, EdgeFollower, LoadMonitor, Odometry, axis_snap,
                  diagonal_choices, heading_of, rotate_about, straight_run_heading, tap_verdict,
@@ -4827,6 +4828,21 @@ async def run_mode(mode):
     return "FAIL unknown mode " + mode
 
 
+async def refuse_arming(problems):
+    """Print every failed arming check on the EV3 screen and in the log, keep
+    the screen up for ARM_REFUSED_HOLD_MS and report True (= do not start)."""
+    if not problems:
+        return False
+    ev3.light.on(Color.RED)
+    log(ev3, "ARM REFUSED")
+    for p in problems:
+        log(ev3, p)
+    print("result: ARM REFUSED: " + "; ".join(problems))
+    ev3.speaker.beep(300, 600)
+    await wait(config.ARM_REFUSED_HOLD_MS)
+    return True
+
+
 async def main():
     global ctx
     ev3.screen.clear()
@@ -4840,6 +4856,11 @@ async def main():
         return
     print("sensing:", sense.describe())
 
+    # Review #1: never arm with missing sensors or unverified colour calibration.
+    problems = calibration_problems(config)
+    problems += await sensor_problems(config, color, color_right, touch)
+    if await refuse_arming(problems):
+        return
     await wait_for_button(ev3, prompt="RIGHT to start")
     ev3.light.on(Color.GREEN)
     ctx = Ctx(sense)

@@ -583,3 +583,4 @@ GRID_TURN_BIAS_COMPENSATION_DEG = turn_bias_compensation()
 TURN_VERIFY_TOL_DEG = 4.0      # rotate(): encoder angle must reach the command within this
 TURN_FAIL_LIMIT = 3            # this many failed turns in one mission -> abort (braked)
 SETTLE_MIN_PROGRESS = 1.0      # _settle(): mm + raw deg per STALL_MS window below this = no progress
+ARM_REFUSED_HOLD_MS = 30000    # mission.py: keep the "ARM REFUSED" reasons on screen this long

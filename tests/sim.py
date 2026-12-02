@@ -72,7 +72,7 @@ class Value:
 
     def __await__(self):
         cost = SIM_HOLDER.sim.read_cost_ms
-        if cost:
+        if cost and SIM_HOLDER.sim.t > 0:   # pre-start (arming) reads take no sim time
             yield ("sleep", cost)
         return self.fn()
 
@@ -311,6 +311,10 @@ class Sim:
             raise OSError("no right color sensor in this sim")
         refl, rgb = self._spot(which)
         g = self.rng.gauss
+        if self.t == 0:
+            # Pre-start reads (mission.py arming check) are noise-free so they do
+            # not shift the noise stream of every pinned trajectory.
+            g = lambda mu, sd: mu
         if kind == "reflection":
             return max(0.0, round(refl + g(0, self.noise), 1))
         if kind == "rgb":

@@ -153,3 +153,95 @@ class FailedTurnTests(unittest.TestCase):
         self.assertIn("result: ABORT ('turn failed 3 times',)", out)
         self.assertFalse(s.robot_out)
         self.assertLess(path_after(trace, t_fail), 60.0)
+
+
+# ------------------------------------------------------------------ #1
+REPO_COLOUR_KEYS = ("LAB_PROFILE", "SENSE_MODE", "COLOR_CONFIRMED", "RGB_EDGE_BRIGHT",
+                    "RIGHT_RGB_EDGE_BRIGHT", "SIGNATURES", "RIGHT_SIGNATURES")
+
+
+def repo_colour_config():
+    """The colour calibration exactly as committed in src/config.py."""
+    import harness
+    cfg = harness.fresh_config()
+    return {k: getattr(cfg, k) for k in REPO_COLOUR_KEYS}
+
+
+class ArmingGateTests(unittest.TestCase):
+    """Review #1: lab1203 armed with the invalidated left RGB calibration, the
+    right side silently defaulted to the left one, and a missing S4 / S1 did
+    not prevent arming."""
+
+    def stationary(self, s):
+        self.assertAlmostEqual(s.dist_acc, 0, places=3)
+        self.assertAlmostEqual(s.ang_acc, 0, places=3)
+        self.assertIsNone(s.man)
+
+    def run_mission(self, sim, **overrides):
+        c = E.rgb_cfg(MISSION_MODE="full")
+        c.update(overrides)
+        return run_script("mission", sim, allow_timeout=True, **c)
+
+    def test_committed_config_is_refused(self):
+        import arming
+        repo = repo_colour_config()
+        cfg = NS(**dict(repo, USE_RIGHT_SENSOR=True, FINISH_LABEL="finish",
+                        BLACK_REFLECTION=3.3, WHITE_REFLECTION=33.2,
+                        RIGHT_BLACK_REFLECTION=4.3, RIGHT_WHITE_REFLECTION=78.5))
+        problems = arming.calibration_problems(cfg)
+        self.assertIn("COLOR_CONFIRMED is False", problems)
+        self.assertIn("S3 RGB calib stale (pre-rebuild)", problems)
+        self.assertIn("S4 RGB threshold missing", problems)
+        self.assertIn("S4 signatures missing", problems)
+
+    def test_committed_config_never_moves_in_sim(self):
+        s = Sim(start=(500, 400, 0), buttons=press_right(), max_ms=40000)
+        out, s = self.run_mission(s, **repo_colour_config())
+        self.assertIn("ARM REFUSED", out)
+        self.assertIn("S4 signatures missing", out)
+        self.assertNotIn("RIGHT to start", out)
+        self.stationary(s)
+
+    def test_right_side_must_be_calibrated_separately(self):
+        # Left verified, right left at None: previously sensing.py reused the left one.
+        s = Sim(start=(500, 400, 0), buttons=press_right(), max_ms=40000)
+        out, s = self.run_mission(s, RIGHT_SIGNATURES=None, RIGHT_RGB_EDGE_BRIGHT=None)
+        self.assertIn("S4 RGB threshold missing", out)
+        self.stationary(s)
+
+    def test_missing_s4_is_refused(self):
+        s = Sim(start=(500, 400, 0), buttons=press_right(), max_ms=40000, right_sensor=False)
+        out, s = self.run_mission(s)
+        self.assertIn("S4 colour sensor missing", out)
+        self.stationary(s)
+
+    def test_touch_pressed_at_start_is_refused(self):
+        s = Sim(start=(500, 400, 0), buttons=press_right(), max_ms=40000)
+        s.touch_pressed = True
+        out, s = self.run_mission(s)
+        self.assertIn("S1 pressed at start (stuck/tyre)", out)
+        self.stationary(s)
+
+    def test_missing_or_unreadable_touch_is_refused(self):
+        import arming
+
+        class Colour:
+            async def rgb(self):
+                return (5, 5, 5)
+
+        class Broken:
+            def pressed(self):
+                raise OSError("no device")
+
+        cfg = NS(SENSE_MODE="rgb")
+        self.assertEqual(asyncio.run(arming.sensor_problems(cfg, Colour(), Colour(), None)),
+                         ["S1 touch sensor missing"])
+        self.assertEqual(asyncio.run(arming.sensor_problems(cfg, Colour(), Colour(), Broken())),
+                         ["S1 touch sensor not readable"])
+
+    def test_verified_two_sided_calibration_arms(self):
+        s = Sim(start=(500, 400, 0), buttons=press_right(), max_ms=3000)
+        out, s = self.run_mission(s)
+        self.assertNotIn("ARM REFUSED", out)
+        self.assertIn("RIGHT to start", out)
+        self.assertGreater(abs(s.dist_acc) + abs(s.ang_acc), 1.0)
