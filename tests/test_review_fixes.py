@@ -404,3 +404,55 @@ class BlockedLaneRetryTests(unittest.TestCase):
         self.assertEqual(r, "none")
         self.assertEqual((o.x, o.y), (900.0, 365.0))
         self.assertEqual(learned, [])
+
+
+# ------------------------------------------------------------------ #5
+def last_event_time(out, text):
+    ts = [int(l[1:l.index("]")]) for l in out.splitlines() if l.startswith("[") and text in l]
+    return ts[-1] if ts else None
+
+
+class GuardedReleaseTests(unittest.TestCase):
+    """Review #5: after the final push, release() reversed a fixed 150 mm with
+    straight(), skipping the grid rear-clearance, footprint and blind-reverse
+    guards, and never checked how far the robot actually retreated."""
+
+    def env(self, moved):
+        calls = []
+        ctx = NS(carrying=True, captured=True, pressed_n=3)
+
+        async def grid_straight(mm, speed=None):
+            calls.append(("grid_straight", mm))
+            return moved
+
+        async def straight(mm):
+            calls.append(("unguarded straight", mm))
+
+        cfg = NS(FINISH_BACK_MM=150, GRID_RELEASE_BACK_MM=130.0, PLOW_FRONT_MM=150.0,
+                 OBJ_LEAD_MM=120.0, TIRE_RADIUS_MM=33.5)
+        env = mission_functions("grid_release", "grid_release_delivered", ctx=ctx, config=cfg,
+                                grid_straight=grid_straight, straight=straight,
+                                drive=NS(brake=lambda: calls.append("brake")),
+                                ev3=NS(light=NS(on=lambda c: None), speaker=NS(beep=lambda *a: None)),
+                                Color=NS(GREEN=1), ev=lambda *a: calls.append(("ev",) + a))
+        return env, calls
+
+    def test_release_uses_the_guarded_reverse(self):
+        env, calls = self.env(moved=150.0)
+        self.assertTrue(asyncio.run(env["grid_release_delivered"]()))
+        self.assertIn(("grid_straight", -150), calls)
+        self.assertFalse([c for c in calls if c[0] == "unguarded straight"])
+
+    def test_short_retreat_is_reported(self):
+        env, calls = self.env(moved=20.0)
+        self.assertFalse(asyncio.run(env["grid_release_delivered"]()))
+
+    def test_sim_jammed_release_stops_without_confirmation_moves(self):
+        out, s, trace = lab_run(3, max_ms=900000)
+        t = last_event_time(out, "push leg final ok")
+        self.assertIsNotNone(t, "seed 3 no longer delivers; pick another delivering seed")
+        out, s, trace = lab_run(3, max_ms=900000, jam_reverse=(t, t + 2500))
+        self.assertIn("release: retreat", out)
+        self.assertIn("result: DELIVERY_UNCONFIRMED (release blocked)", out)
+        self.assertLess(path_after(trace, t + 50), 40.0)
+        self.assertFalse(s.robot_out)

@@ -3983,8 +3983,9 @@ async def grid_deliver():
         return "lost"
     if r == "arrived" or (r == "white" and left <= 45.0):
         p = seat_point()
+        if not await grid_release_delivered():
+            return "release_blocked"
         log_xy("DELIVERED", p[0], p[1])
-        await release()
         return "delivered"
     return "fail"
 
@@ -4097,9 +4098,27 @@ async def grid_release(back=None):
     ctx.carrying = False
     ctx.captured = False
     ctx.pressed_n = 0
-    await grid_straight(-(config.GRID_RELEASE_BACK_MM if back is None else back))
+    moved = await grid_straight(-(config.GRID_RELEASE_BACK_MM if back is None else back))
     ctx.captured = False                # the touch was still pressed while backing off
     ctx.pressed_n = 0
+    return moved
+
+
+async def grid_release_delivered():
+    """Review #5: leave a delivered tyre with the guarded grid reverse (rear
+    clearance, footprint, blind-retreat limit) instead of a fixed straight(),
+    and check that the retreat cleared the plow from the tyre. Returns True
+    when it did; False = braked short (caller must not manoeuvre on)."""
+    drive.brake()
+    ev3.light.on(Color.GREEN)
+    ev3.speaker.beep(1500, 300)
+    moved = await grid_release(config.FINISH_BACK_MM)
+    need = config.PLOW_FRONT_MM - config.OBJ_LEAD_MM + config.TIRE_RADIUS_MM + 10.0
+    if moved < need:
+        drive.brake()
+        ev("release: retreat {:.0f} mm < {:.0f} mm needed, stop".format(moved, need))
+        return False
+    return True
 
 
 async def grid_goto(pt, avoid=None):
@@ -4393,7 +4412,8 @@ async def grid_aligned_deliver():
         P = seat_point()
         ctx.tyre_pt = P
     red_late = ctx.push_red_d is not None and abs(drive.distance() - ctx.push_red_d) <= 60.0
-    await release()
+    if not await grid_release_delivered():
+        return "release_blocked"
     ok = red_late or await confirm_tyre(P)
     if not ok:
         ev("delivery not confirmed")
@@ -4627,6 +4647,10 @@ async def grid_capture_flow(mode, parked=False):
         ev("deliver:", r)
         if r == "delivered":
             return "DELIVERED (touch + position confirmed)"
+        if r == "release_blocked":
+            # The guarded reverse could not clear the plow from the tyre: stop
+            # here rather than confirm / retry next to a line.
+            return "DELIVERY_UNCONFIRMED (release blocked)"
         if r == "unconfirmed":
             unconfirmed += 1
             if unconfirmed >= 2:
