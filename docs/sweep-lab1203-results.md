@@ -72,3 +72,28 @@ The exclusive outcomes are unchanged except for these shifts:
 - Held-out: blocked lane change 14 → 13, and contact without capture (lane_square) 6 → 6 with one more run counted as never touched.
 
 No run ended with a turn-failure abort, startup abort, or `DELIVERY_UNCONFIRMED (release blocked)`. The new guards are reached only by the fault-injection tests in `tests/test_review_fixes.py`.
+
+## After the re-review fixes of 6e3c641 (CW correction)
+
+These fixes are on top of the section above:
+
+- R1: backoff failure propagates.
+- R2: settle race.
+- R3: `CAL_REV` plus a sensor re-check after RIGHT.
+- R4: guarded confirmation reverse.
+- R5: retry evidence, with both spot hits checked.
+- R6: retry target from the guard clearance.
+
+The commands and cohorts are the same.
+
+| Seed set | Strict deliveries | Never touched | Tyre exits | Robot exits | ≥1 wheel out | Coverage |
+|---|---:|---:|---:|---:|---:|---:|
+| Standard | 14 | 19 | 23 | 0 | 1 | 79% |
+| Held-out | 15 | 11 | 17 | 0 | 1 | 80% |
+
+The exclusive outcomes differ from the previous section by at most one run per bucket:
+
+- Standard: false delivered 9 → 10, and tyre lost 25 → 24.
+- Held-out: never touched 12 → 11, marker never found 37 → 36, and contact without capture (lane_emergency) 0 → 1.
+
+No run ended with a turn-failure abort, startup abort, ARM REFUSED or `release blocked`.
