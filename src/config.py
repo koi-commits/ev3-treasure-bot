@@ -452,6 +452,7 @@ RECOVER_BACKOUT_MAX_MM = 200.0
 SEARCH_STRATEGY = "grid"        # "grid"（v4）/ "v3"（旧：edge_probe 拟合轴向 + lane_sweep）
 # 定位：第一面墙两光斑对线（直接给出轴向，不再三点拟合），再沿墙到相邻墙对线 -> 起始角。
 SQUARE_FREE_BACK_MM = 50.0      # 第一次见线后先退这么多再慢速对线
+SQUARE_SLIDE_GUARD = True       # Watch for white tape and stalled motion while sliding past red paper.
 SQUARE_FREE_CREEP_MM = 150.0    # 对线慢速前进上限（入射角 > ~50° 时只有一个光斑见线 -> 原地转 35° 再试）
 GRID_SQUARE_PASSES = 2          # 第一面墙对线次数（第二次在第一次转正之后，残差 < 1°）
 GRID_SQUARE_BACK_MM = 40.0      # 车道末端/发现墙后，对线前先退这么多

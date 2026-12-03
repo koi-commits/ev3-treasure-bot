@@ -59,6 +59,101 @@ class FakeClock:
         return NS(time=lambda: self.t - t0)
 
 
+class SquareSlideTests(unittest.TestCase):
+    def env(self, slide_label="floor", capture=False, progress=50, pivot_tape=False, guard=True):
+        clock = FakeClock()
+        events = []
+        motion = NS(distance=0, pivoting=False)
+        ctx = NS(captured=False, carrying=False, v3=True, grid=False, white_backoff=None,
+                 odom=NS(raw=0, heading=0), odom_trusted=True, stall_ms=0)
+        cfg = NS(SQUARE_SLIDE_GUARD=guard, SQUARE_FREE_BACK_MM=50, SQUARE_FREE_CREEP_MM=150,
+                 GRID_SQUARE_PASSES=2, SWEEP_SPEED=100, EDGE_CONFIRM_SAMPLES=2, STALL_MS=600,
+                 SETTLE_MIN_PROGRESS=1.0, TURN_RATE=90, TURN_ACCEL=200, TURN_VERIFY_TOL_DEG=4.0)
+        abort = type("Abort", (Exception,), {})
+        measurements = iter([dict(red=True, dl=5, dr=None), dict(red=False, dl=None, dr=None)])
+
+        async def square_measure(target, limit):
+            events.append(("measure", limit))
+            if limit == 400:
+                ctx.captured = True  # End the fixture after measuring again.
+            return next(measurements)
+
+        async def straight(mm):
+            events.append(("straight", mm))
+            return True
+
+        async def tick():
+            motion.distance += progress
+            ctx.captured = capture
+            return NS(white=False, label=slide_label, marker=slide_label)
+
+        async def read():
+            return NS(white=False, label="floor",
+                      right=NS(white=pivot_tape and motion.pivoting, label="white"))
+
+        async def wait(ms):
+            clock.t += ms
+            self.assertLessEqual(clock.t, 1000, "slide must stop within its budget or timeout")
+
+        async def odom_update():
+            if motion.pivoting and not pivot_tape:
+                ctx.odom.raw += motion.target
+                motion.pivoting = False
+
+        def turn(deg, wait):
+            motion.target = deg
+            motion.pivoting = True
+            events.append(("turn", deg))
+
+        ctx.sense = NS(read=read)
+        drive = NS(distance=lambda: motion.distance, done=lambda: not motion.pivoting,
+                   stalled=lambda: False, settings=lambda **kw: None, turn=turn,
+                   drive=lambda speed, rate: events.append(("drive", speed)),
+                   brake=lambda: events.append("brake"))
+        env = mission_functions(
+            "drive_until", "is_boundary", "is_boundary_left", "sensor_samples", "rotate", "_settle",
+            "square_free", "square_slide_on_tape", "check_square_slide_boundary", "stop_square_slide",
+            "grid_localize", config=cfg, ctx=ctx, drive=drive, tick=tick, wait=wait, PERIOD=50,
+            StopWatch=clock.stopwatch, odom_update=odom_update, straight=straight,
+            square_measure=square_measure, ev=lambda *args: None, FINISH="finish", Abort=abort,
+            invalidate_guard_odometry=lambda: setattr(ctx, "odom_trusted", False))
+        return env, ctx, events, motion
+
+    def test_touch_during_slide_hands_off_to_localization_capture(self):
+        env, ctx, events, _ = self.env(capture=True)
+        self.assertEqual(asyncio.run(env["grid_localize"]()), "capture")
+        self.assertTrue(ctx.odom_trusted)
+        self.assertEqual(events[-3:], [("turn", 90), ("drive", 100), "brake"])
+
+    def test_red_during_slide_keeps_remaining_distance_budget(self):
+        env, ctx, events, motion = self.env(slide_label="finish")
+        self.assertIsNone(asyncio.run(env["square_free"]()))
+        self.assertEqual(motion.distance, 200)
+        self.assertEqual(events.count(("drive", 100)), 1)
+        self.assertEqual(events[-2:], [("turn", -90), ("measure", 400)])
+        self.assertTrue(ctx.odom_trusted)
+
+    def test_white_on_right_during_pivot_aborts_and_brakes(self):
+        env, ctx, events, _ = self.env(pivot_tape=True)
+        with self.assertRaisesRegex(env["Abort"], "boundary during red-paper slide"):
+            asyncio.run(env["square_free"]())
+        self.assertEqual(events[-2:], [("turn", 90), "brake"])
+        self.assertFalse(ctx.odom_trusted)
+
+    def test_no_encoder_progress_aborts_and_brakes(self):
+        env, ctx, events, _ = self.env(progress=0)
+        with self.assertRaisesRegex(env["Abort"], "red-paper slide stalled"):
+            asyncio.run(env["square_free"]())
+        self.assertEqual(events[-3:], [("drive", 100), "brake", "brake"])
+        self.assertFalse(ctx.odom_trusted)
+
+    def test_guard_off_preserves_original_red_stop(self):
+        env, _, events, motion = self.env(slide_label="finish", guard=False)
+        self.assertIsNone(asyncio.run(env["square_free"]()))
+        self.assertEqual(motion.distance, 100)
+        self.assertEqual(events[-2:], [("turn", -90), ("measure", 400)])
+
+
 # ------------------------------------------------------------------ #2
 class FailedTurnTests(unittest.TestCase):
     """Review #2: _settle() braked on timeout and returned normally, so

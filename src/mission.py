@@ -824,15 +824,20 @@ async def unstall():
     ctx.stall_ms = 0
 
 
-async def drive_until(speed, max_mm, stop_on_finish=False, monitor=None, geofence=False):
+async def drive_until(speed, max_mm, stop_on_finish=False, monitor=None, geofence=False,
+                      square_slide=False):
     """直行（DriveBase 自带航向保持）直到：
     'white' 连续 EDGE_CONFIRM_SAMPLES 个白样本 | 'finish' 色标确认 |
     'stall' | 'suspect'（monitor 判定负载抬升）| 'distance' |
     'capture'（v3 触碰确认捕获）| 'lost'（推送中物体丢了）|
-    'geofence'（geofence=True 且推板前缘到达估计边界）。停车一律 brake。"""
+    'geofence'（geofence=True 且推板前缘到达估计边界）。停车一律 brake。
+    A guarded square slide distinguishes paper from tape and counts no
+    encoder progress as a stall."""
     d0 = drive.distance()
     whites = 0
     low = 0
+    last_d = d0
+    still_ms = 0
     drive.drive(speed, 0)
     while True:
         s = await tick()
@@ -857,18 +862,25 @@ async def drive_until(speed, max_mm, stop_on_finish=False, monitor=None, geofenc
                 return "lost"
         if stop_on_finish and s.marker == FINISH:
             r = "finish"
-        elif is_boundary(s):
+        elif (square_slide_on_tape(s) if square_slide else is_boundary(s)):
             whites += 1
             if whites >= config.EDGE_CONFIRM_SAMPLES:
                 r = "white"
         else:
             whites = 0
         if r is None:
-            if ctx.stall_ms >= config.STALL_MS:
+            if square_slide:
+                distance = drive.distance()
+                if abs(distance - last_d) >= config.SETTLE_MIN_PROGRESS:
+                    last_d = distance
+                    still_ms = 0
+                else:
+                    still_ms += PERIOD
+            if ctx.stall_ms >= config.STALL_MS or (square_slide and still_ms >= config.STALL_MS):
                 r = "stall"
             elif monitor is not None and monitor.push(load_sum()):
                 r = "suspect"
-            elif abs(drive.distance() - d0) >= max_mm:
+            elif abs((distance if square_slide else drive.distance()) - d0) >= max_mm:
                 r = "distance"
         if r is not None:
             drive.brake()
@@ -3119,10 +3131,15 @@ def stop_square_slide(reason):
     raise Abort("localize: " + reason)
 
 
+def square_slide_on_tape(sample):
+    # Sensing classifies red as a marker and leaves its white flag clear.
+    return any(spot.white for _, spot in sensor_samples(sample))
+
+
 async def check_square_slide_boundary():
     # A floor reading after a pivot could be from beyond the tape. Watch both
     # spots throughout the rotation while the robot is still over known floor.
-    if is_boundary(await ctx.sense.read()):
+    if square_slide_on_tape(await ctx.sense.read()):
         stop_square_slide("boundary during red-paper slide")
 
 
@@ -3143,12 +3160,33 @@ async def square_free():
         if m["red"]:
             # Red paper: its inner edge is not on the line. Slide along and retry.
             ev("square: red paper, slide along")
-            if not await straight(-120.0):
-                stop_square_slide("red-paper retreat did not finish")
-            await rotate(90.0, watch_boundary=True)
-            if await drive_until(config.SWEEP_SPEED, 200.0) != "distance":
-                stop_square_slide("red-paper slide did not finish")
-            await rotate(-90.0, watch_boundary=True)
+            guard = config.SQUARE_SLIDE_GUARD
+            backed_off = await straight(-120.0)
+            if guard and not backed_off:
+                # The retreat already braked. Retry localization before pivoting.
+                return None
+            await rotate(90.0, watch_boundary=guard)
+            if guard:
+                # Red means the robot is still beside the paper. The distance
+                # already traveled counts toward the same 200 mm budget.
+                r = await drive_until(config.SWEEP_SPEED, 200.0, square_slide=True)
+                if r == "capture":
+                    # IRQ-enabled missions already unwind via TouchInterrupt.
+                    # A returned capture uses grid_localize's same handoff.
+                    return None
+                if r == "white":
+                    # Confirmed tape on either spot makes further motion unsafe.
+                    stop_square_slide("boundary during red-paper slide")
+                if r == "stall":
+                    # A motor stall or no encoder progress prevents the slide.
+                    stop_square_slide("red-paper slide stalled")
+                # Completing the distance leads to the return pivot. A finish
+                # stop, load suspicion, lost tyre and geofence require modes
+                # or options outside this empty-plow slide.
+            else:
+                # Use the original manoeuvre, including its return handling.
+                await drive_until(config.SWEEP_SPEED, 200.0)
+            await rotate(-90.0, watch_boundary=guard)
             limit = 400.0
             continue
         if dl is None and dr is None:

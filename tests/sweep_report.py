@@ -87,7 +87,12 @@ def scenario(seed, placement, arena=LAB_ARENA, paper="wall"):
             length = height if where in ("right", "left") else width
             along = rng.uniform(MARKER_SIDE / 2.0, length - MARKER_SIDE / 2.0)
             offset = rng.uniform(-MARKER_SIDE / 4.0, MARKER_SIDE / 4.0)
-            mk = rect_arena_marker(width, height, where, side_mm=MARKER_SIDE, offset=offset, along=along)
+            if paper == "inside-wall":
+                # Reference the inner edge of the tape for placement.
+                mk = rect_arena_marker(width, height, where, side_mm=MARKER_SIDE,
+                                       offset=MARKER_SIDE / 2.0, along=along, band=0.0)
+            else:
+                mk = rect_arena_marker(width, height, where, side_mm=MARKER_SIDE, offset=offset, along=along)
         tx, ty = _tyre(rng, placement, width, height)
         mx, my = (mk[0] + mk[2]) / 2.0, (mk[1] + mk[3]) / 2.0
         # Physically distinct: the tyre is not on the paper and not under the robot.
@@ -384,8 +389,8 @@ def main():
                     help="first seed; 50 = the held-out set (seeds 50-99), never used for tuning")
     ap.add_argument("--geom", choices=("lab", "config"), default=GEOM_MODE,
                     help="plow geometry: measured lab values (default) or src/config.py")
-    ap.add_argument("--paper", choices=("wall", "interior"), default="wall",
-                    help="sample paper on the wall or fully inside the arena")
+    ap.add_argument("--paper", choices=("wall", "interior", "inside-wall"), default="wall",
+                    help="sample paper across the tape, anywhere inside, or inside touching the tape")
     ap.add_argument("--slip", type=float, default=TURN_SLIP,
                     help="sd of the random slip per in-place turn (fraction), default 0.01")
     ap.add_argument("--ablation", choices=("baseline", "a", "b", "c", "d", "e", "f",

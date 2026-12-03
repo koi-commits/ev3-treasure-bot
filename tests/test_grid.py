@@ -114,6 +114,27 @@ class ReportScenarioTests(unittest.TestCase):
     def test_scenarios_are_deterministic(self):
         self.assertEqual(R.scenario(7, "corner"), R.scenario(7, "corner"))
 
+    def test_inside_wall_paper_touches_tape_without_covering_it(self):
+        from sim import RED_MARK, WHITE, Sim
+
+        walls = set()
+        for seed in range(20):
+            _, _, marker, _ = R.scenario(seed, "centre", paper="inside-wall")
+            x0, y0, x1, y1 = marker[:4]
+            self.assertAlmostEqual(x1 - x0, R.MARKER_SIDE)
+            self.assertAlmostEqual(y1 - y0, R.MARKER_SIDE)
+            margins = (x0, y0, R.AW - x1, R.AH - y1)
+            self.assertGreaterEqual(min(margins), 0.0)
+            self.assertEqual(margins.count(0.0), 1)
+            wall = margins.index(0.0)
+            walls.add(wall)
+            mid_x, mid_y = (x0 + x1) / 2.0, (y0 + y1) / 2.0
+            sim = Sim(W=R.AW, H=R.AH, markers=[marker])
+            outside = ((-1, mid_y), (mid_x, -1), (R.AW + 1, mid_y), (mid_x, R.AH + 1))
+            self.assertIs(sim.surface_at(mid_x, mid_y), RED_MARK)
+            self.assertIs(sim.surface_at(*outside[wall]), WHITE)
+        self.assertEqual(walls, {0, 1, 2, 3})
+
 
 LOG_FIELDS = {"POSE": 5, "ARENA": 5, "LANE": 6, "RED": 4, "MARKER": 3, "CAPTURE": 4,
               "LOSS": 4, "RECOVER": 4, "DELIVERED": 4}
