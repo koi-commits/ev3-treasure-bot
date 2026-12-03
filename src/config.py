@@ -399,6 +399,7 @@ MARKER_FIND_MS = 120000.0       # 旧做法：full 先沿边走一圈找色标�
 
 # ---- 色标（红点）估计 ----
 MARKER_HIT_DEDUPE_MM = 15       # 相邻两次红点记录的最小间距
+MARKER_ESTIMATOR = "mean"       # Opt in to "interval" for grid delivery after localisation.
 MARKER_MIN_HITS = 3             # 少于这么多个红点就不认为"知道色标位置"
 MARKER_REJECT_MM = 150          # 距中位数超过这么远的红点当离群点丢掉
 

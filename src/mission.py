@@ -215,6 +215,9 @@ class Ctx:
         self.push_pressed = 0
         self.push_red_d = None
         self.paper = None            # (wall k, side, along centre, inside depth) from grid_measure_paper
+        self.marker_interval = None
+        self.marker_interval_result = None
+        self.marker_interval_paper = None
 
         self.demo_map = None
         self.demo_state = "ARMING"
@@ -554,13 +557,20 @@ async def tick():
     # v4 (grid): during the whole mission, carrying included (the spots sit
     # beside/behind the tyre, it never covers them).
     if ctx.odom_trusted and (ctx.grid or not ctx.carrying):
+        evidence = ctx.marker_interval if ctx.localized else None
         for which, ss in sensor_samples(s):          # either sensor, at its own spot
             if ss.label == FINISH:
                 p = ahead(o.x, o.y, o.heading, SPOTS[which][0], SPOTS[which][1])
+                if evidence is not None:
+                    evidence.add(p, ctx.arena, True)
                 if len(ctx.marker_pts) < 300 and not near_any(p, ctx.marker_pts, config.MARKER_HIT_DEDUPE_MM):
                     ctx.marker_pts.append(p)
                     if ctx.grid:
                         log_red(p)
+            elif evidence is not None and ss.label == "floor":
+                # White can be tape or ink printed on the paper.
+                p = ahead(o.x, o.y, o.heading, SPOTS[which][0], SPOTS[which][1])
+                evidence.add(p, ctx.arena, False)
 
     if touch_interrupt and ctx.marker_first:
         touch_irq()
@@ -1368,6 +1378,11 @@ def marker_wall(c=None):
             vals.append(value)
     if vals:
         b = median(vals)
+    return describe_marker_wall(axes, k, side, b)
+
+
+def describe_marker_wall(axes, k, side, b):
+    axis = axes[k]
     v_in = axis if side == 0 else (-axis[0], -axis[1])
     v_along = axes[1-k]
     return dict(k=k, b=b, side=side, axis=axis, v_in=v_in, v_along=v_along,
@@ -1383,6 +1398,13 @@ def marker_target():
     edge of the white line (the arena boundary) and the paper's inner edge.  The
     target is never past the arena boundary.
     """
+    interval = ctx.marker_interval_paper
+    if interval is not None:
+        k, side, along, inner = interval
+        a = ctx.arena
+        w = describe_marker_wall(a.axes, k, side, a.limits(k)[side])
+        return point_at(k, side, along, inner / 2), dict(
+            inner=inner, along=along, extent=config.MARKER_SIDE_MM, wall=w)
     c = marker_anchor()
     if c is None:
         return None, None
@@ -2663,6 +2685,10 @@ def reset_localization():
     ctx.localized = False
     ctx.retreat_used = 0.0
     ctx.last_motion_distance = None
+    if ctx.marker_interval is not None:
+        ctx.marker_interval.clear()
+        ctx.marker_interval_result = None
+        ctx.marker_interval_paper = None
 
 
 def make_frame():
@@ -4062,13 +4088,43 @@ def interior_marker(c):
             and wall_margin(c[0], c[1]) > config.MARKER_SIDE_MM)
 
 
+def update_marker_interval():
+    """Refresh the fit at a braked delivery-planning checkpoint."""
+    ctx.marker_interval_result = None
+    ctx.marker_interval_paper = None
+    a = ctx.arena
+    if not ctx.localized or not ctx.odom_trusted or a is None:
+        return
+    side_mm = config.MARKER_SIDE_MM
+    result = ctx.marker_interval.estimate(side_mm, a.axes, config.MARKER_MIN_HITS)
+    ctx.marker_interval_result = result
+    if result is None:
+        ev("paper interval: no feasible estimate")
+        return
+    x, y = result.center
+    half = side_mm / 2
+    best = None
+    for k in (0, 1):
+        for side in (0, 1):
+            if a.measured[k][side]:
+                depth = a.offset(k, side, x, y)
+                if -half < depth <= half and (best is None or abs(depth) < best[0]):
+                    along = a.coord(1 - k, x, y)
+                    best = (abs(depth), (k, side, along, depth + half))
+    if best is not None:
+        ctx.marker_interval_paper = best[1]
+    ev("paper interval: {:.0f} mm2, {} cells, wall fit {}".format(
+        result.area, result.count, best is not None))
+
+
 def grid_target():
     c = marker_center()
     if c is None or ctx.arena is None:
         return None
     a = ctx.arena
-    if ctx.paper is not None:
-        k, side, a_c, D = ctx.paper
+    paper = ctx.marker_interval_paper or ctx.paper
+    if paper is not None:
+        k, side, a_c, D = paper
         w = a.limits(k)[side]
         e = a.axes[k]
         va = a.axes[1 - k]
@@ -4097,6 +4153,9 @@ async def grid_deliver():
     ctx.phase = "deliver"
     if config.SHOW_MINIMAP or config.BEEP_EVENTS:
         demo_checkpoint("DELIVERING")
+    if ctx.marker_interval is not None:
+        drive.brake()
+        update_marker_interval()
     t = grid_target()
     if t is None:
         return "fail"
@@ -4522,6 +4581,9 @@ async def grid_aligned_deliver():
         demo_checkpoint("DELIVERING")
     if ctx.paper is None and not interior_marker(marker_center()):
         await grid_measure_paper()
+    if ctx.marker_interval is not None:
+        drive.brake()
+        update_marker_interval()
     t = grid_target()
     if t is None:
         return "fail"
@@ -4590,13 +4652,14 @@ def final_push_check(pt, inward):
     if ctx.push_ticks and ctx.push_pressed < config.GRID_PUSH_PRESSED_FRAC * ctx.push_ticks:
         ev("final push: touch held only {}/{}".format(ctx.push_pressed, ctx.push_ticks))
         return "unconfirmed"
-    if ctx.paper is None:
+    paper = ctx.marker_interval_paper or ctx.paper
+    if paper is None:
         if interior_marker(pt):
             q = seat_point()
             return "ok" if hypot(q[0] - pt[0], q[1] - pt[1]) <= 25.0 else "unconfirmed"
         return "ok"
     a = ctx.arena
-    k, side, a_c, D = ctx.paper
+    k, side, a_c, D = paper
     q = seat_point()
     va = a.axes[1 - k]
     along = (q[0] - pt[0]) * va[0] + (q[1] - pt[1]) * va[1]
@@ -5165,6 +5228,9 @@ async def main(pending=None, show_map=False):
     v3_mode = config.MISSION_MODE in ("sweep", "capture", "full")
     ctx.v3 = v3_mode
     ctx.grid = v3_mode and config.SEARCH_STRATEGY == "grid"
+    if ctx.grid and config.MARKER_ESTIMATOR == "interval":
+        from marker_interval import Evidence
+        ctx.marker_interval = Evidence()
     ctx.grid_log = ctx.grid and config.GRID_LOG
     if config.HEADING_SOURCE == "gyro" and gyro is not None and v3_mode:
         ctx.gyro_sign = require_gyro_sign()   # GYRO_POSITIVE_DIRECTION 未实测就报错，不猜
