@@ -681,7 +681,7 @@ def marker_anchor():
 # -------------------------------------------------------------------
 # 基本动作：定距/定角，带超时，结束后更新里程计
 # -------------------------------------------------------------------
-async def _settle(timeout_ms):
+async def _settle(timeout_ms, watch_boundary=False):
     """Wait for the current DriveBase manoeuvre. Returns True when it finished,
     False after braking on a StopWatch deadline, a sustained stall or no encoder
     progress for STALL_MS (review #2: a jam must not look like success)."""
@@ -694,6 +694,8 @@ async def _settle(timeout_ms):
     while not drive.done():
         await wait(PERIOD)
         await odom_update()
+        if watch_boundary:
+            await check_square_slide_boundary()
         if getattr(ctx, "grid", False) and not ctx.carrying:
             # A blocking turn/straight must also stop the moment the plow
             # captures something (the plow corner sweeps 154 mm on a turn).
@@ -752,7 +754,7 @@ async def straight(mm):
     return ok
 
 
-async def rotate(deg):
+async def rotate(deg, watch_boundary=False):
     """In-place turn. Returns True when the encoders confirm the commanded
     angle. In v3 modes a failed turn raises TurnFailed (braked) so that no
     caller can drive on as if the heading had been reached."""
@@ -774,6 +776,8 @@ async def rotate(deg):
                 raise TurnFailed()
         ctx.white_backoff = None
     await odom_update()
+    if watch_boundary:
+        await check_square_slide_boundary()
     # Command raw encoder degrees so that the believed (scaled) heading turns by deg.
     drive.settings(turn_rate=config.TURN_RATE, turn_acceleration=config.TURN_ACCEL)
     grid = getattr(ctx, "grid", False)
@@ -786,7 +790,11 @@ async def rotate(deg):
     drive.turn(raw, wait=False)
     done = False
     try:
-        done = await _settle(2000 + abs(deg) * 25)
+        timeout = 2000 + abs(deg) * 25
+        if watch_boundary:
+            done = await _settle(timeout, watch_boundary=True)
+        else:
+            done = await _settle(timeout)
     finally:
         if bias:
             fraction = min(1.0, abs(ctx.odom.raw - start) / abs(raw))
@@ -3105,6 +3113,19 @@ async def square_measure(target, limit, speed=None):
     return m
 
 
+def stop_square_slide(reason):
+    drive.brake()
+    invalidate_guard_odometry()
+    raise Abort("localize: " + reason)
+
+
+async def check_square_slide_boundary():
+    # A floor reading after a pivot could be from beyond the tape. Watch both
+    # spots throughout the rotation while the robot is still over known floor.
+    if is_boundary(await ctx.sense.read()):
+        stop_square_slide("boundary during red-paper slide")
+
+
 async def square_free():
     """Square up on the wall ahead without any axis estimate (localization).
     Returns (normal_heading, line_value) in the odometry frame, or None."""
@@ -3122,10 +3143,12 @@ async def square_free():
         if m["red"]:
             # Red paper: its inner edge is not on the line. Slide along and retry.
             ev("square: red paper, slide along")
-            await straight(-120.0)
-            await rotate(90.0)
-            await drive_until(config.SWEEP_SPEED, 200.0)
-            await rotate(-90.0)
+            if not await straight(-120.0):
+                stop_square_slide("red-paper retreat did not finish")
+            await rotate(90.0, watch_boundary=True)
+            if await drive_until(config.SWEEP_SPEED, 200.0) != "distance":
+                stop_square_slide("red-paper slide did not finish")
+            await rotate(-90.0, watch_boundary=True)
             limit = 400.0
             continue
         if dl is None and dr is None:

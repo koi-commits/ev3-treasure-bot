@@ -50,6 +50,13 @@ class DriftRegressionTests(unittest.TestCase):
             self.assertLessEqual(tyre, max_tyre, "scale %.2f tyre out" % scale)
 
 
+    def test_lab1203_red_paper_slide_with_short_odometry(self):
+        run = R.run_one((79, "near_edge", {"LAB_PROFILE": "lab1203"}, None,
+                         0.01, 0.90, "lab", "wall", None, True))
+        self.assertFalse(run["robot_out"], run["robot_out_phase"])
+        self.assertFalse(run["wheel_beyond"])
+        self.assertEqual(run["result"], "ABORT ('localize: boundary during red-paper slide',)")
+
     def test_pinned_robot_exits_with_lab_plow(self):
         # Original handoff fixtures (including the historical near-edge case),
         # followed by the robot exits in the resized arena at 0.90 and held-out.
