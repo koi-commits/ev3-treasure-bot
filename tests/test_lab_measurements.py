@@ -34,6 +34,47 @@ class LabMeasurementsTests(unittest.TestCase):
         self.assertFalse(samples.white)
         self.assertFalse(samples.right.white)
 
+    def test_lab_touch_static_and_straight_release(self):
+        from sim import lab_geom
+        sim = Sim(W=3000, start=(500, 350, 0), geom=lab_geom(), lab_touch=True,
+                  objects=[dict(x=620, y=350, r=33.5, load=20)])
+        tyre = sim.objects[0]
+        for offset in (-20, 20, 0):
+            tyre["y"] = 350 + offset
+            sim._touch_update()
+            self.assertEqual(sim.touch_pressed, offset == 0)
+        sim.cmd_drive(70, 0)
+        for advance, expected in ((415, True), (5, False), (55, False), (5, True),
+                                  (525, True), (5, False), (13400, False)):
+            sim.advance(advance)
+            self.assertEqual(sim.touch_pressed, expected)
+        self.assertAlmostEqual(tyre["x"] - sim.x, 120, delta=2)
+        self.assertGreater(tyre["x"] - 620, 990)
+
+    def test_lab_touch_turn_and_oblique_contact(self):
+        from sim import lab_geom
+        for seed in (0, 1):
+            sim = Sim(start=(500, 350, 0), geom=lab_geom(), lab_touch=True, seed=seed,
+                      objects=[dict(x=620, y=350, r=33.5, load=20)])
+            sim.cmd_turn(90, 90, 200)
+            sim.advance(465)
+            self.assertTrue(sim.touch_pressed)
+            sim.advance(5)
+            self.assertEqual(sim.touch_pressed, seed == 0)
+            if seed == 1:
+                sim.advance(990)
+                self.assertFalse(sim.touch_pressed)
+                self.assertFalse(sim.in_pocket(sim.objects[0]))
+
+        sim = Sim(start=(500, 350, 0), geom=lab_geom(), lab_touch=True,
+                  objects=[dict(x=620, y=350 + 120 * math.tan(math.radians(30)),
+                                r=33.5, load=20)])
+        sim.cmd_straight(251, 90)
+        while not sim.maneuver_done():
+            sim.advance(5)
+            self.assertFalse(sim.touch_pressed)
+        self.assertGreater(sim.objects[0]["pushed_ms"], 0)
+
     def test_sim_reflection_ranges(self):
         sim = Sim(start=(500, 350, 0), noise=0)
         self.assertEqual([sim.read_sensor("reflection", i) for i in (0, 1)], [3.3, 4.3])

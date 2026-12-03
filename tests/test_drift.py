@@ -51,11 +51,17 @@ class DriftRegressionTests(unittest.TestCase):
 
 
     def test_lab1203_red_paper_slide_with_short_odometry(self):
-        run = R.run_one((79, "near_edge", {"LAB_PROFILE": "lab1203"}, None,
-                         0.01, 0.90, "lab", "wall", None, True))
-        self.assertFalse(run["robot_out"], run["robot_out_phase"])
-        self.assertFalse(run["wheel_beyond"])
-        self.assertEqual(run["result"], "ABORT ('localize: boundary during red-paper slide',)")
+        # The original fault injection reaches the slide using the 12-01 bias.
+        # Keep the wheel/robot safety checks on the new calibration as well.
+        for bias in ({}, {"TURN_BIAS_DEG": 1.35, "TURN_BIAS_DIR": "cw"}):
+            with self.subTest(bias=bias):
+                cfg = dict(LAB_PROFILE="lab1203", **bias)
+                run = R.run_one((79, "near_edge", cfg, None, 0.01, 0.90,
+                                 "lab", "wall", None, True))
+                self.assertFalse(run["robot_out"], run["robot_out_phase"])
+                self.assertFalse(run["wheel_beyond"])
+                if bias:
+                    self.assertEqual(run["result"], "ABORT ('localize: boundary during red-paper slide',)")
 
     def test_pinned_robot_exits_with_lab_plow(self):
         # Original handoff fixtures (including the historical near-edge case),

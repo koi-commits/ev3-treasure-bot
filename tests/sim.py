@@ -164,7 +164,7 @@ class Sim:
                  legacy_objects=False, sensor_lat=None, battery_mv=7480,
                  battery_events=(), gyro_drift_dpm=1.0, gyro_noise=0.5,
                  touch_eps=1.0, odo_angle_noise=0.08, right_sensor=None, turn_slip_sd=0.0,
-                 carry_walk_deg=0.0, lab_turns=False, turn_bias=None, right_gain=True):
+                 carry_walk_deg=0.0, lab_turns=False, turn_bias=None, right_gain=True, lab_touch=False):
         self.W, self.H, self.band = W, H, band
         self.outside = FLOOR if outside == "floor" else WHITE
         self.x, self.y, self.th = start
@@ -179,6 +179,8 @@ class Sim:
         self.noise = noise
         self.markers = list(markers)        # (x0, y0, x1, y1, surface)
         # 物体：{"x","y","r","load"(推动时两电机合计负载 mNm), 可选 "immovable"}
+        self.lab_touch = lab_touch
+        self._touch_rng = _Random(seed + 1203) if lab_touch else None
         self.objects = [dict(o) for o in objects]
         for o in self.objects:
             o.setdefault("out", False)
@@ -439,6 +441,42 @@ class Sim:
     def reset_gyro(self, angle=0.0):
         self.gyro_deg = float(angle)
 
+    def _lab_contact(self, o, pushed, dt_ms):
+        """One physical encounter, independent of the electrical switch state."""
+        g = self.g
+        c, s = math.cos(self.th), math.sin(self.th)
+        dx, dy = o["x"] - self.x, o["y"] - self.y
+        f, lat = dx * c + dy * s, -dx * s + dy * c
+        seat = g["cb"] + g["bumper_x"] + o["r"]
+        if (f < seat - 25 or f > g["cb"] + g["wall_far"] + o["r"] + 5
+                or abs(lat) > g["v_tip_y"] + o["r"] + 5):
+            o.pop("contact", None)
+            return
+        contact = o.get("contact")
+        if contact is None:
+            if not pushed and abs(f - seat) > 12:
+                return
+            # Bearing at first impact. A glancing hit may still push the tyre.
+            contact = dict(oblique=abs(lat) >= f * math.tan(math.radians(30)) - 0.01,
+                           straight=0, turning=0, slipped=False)
+            o["contact"] = contact
+        if contact["slipped"]:
+            return
+        if abs(self.cmd_w) > 12 or (self.man is not None and self.man["kind"] == "a"):
+            previous = contact["turning"]
+            contact["turning"] += dt_ms
+            if previous < 470 <= contact["turning"] and self._touch_rng.random() < 0.5:
+                # Approximate escape around the outside arm on a sustained turn.
+                side = 1 if self.w > 0 else -1
+                offset = side * (g["v_tip_y"] + o["r"] + 1) - lat
+                o["x"] -= s * offset
+                o["y"] += c * offset
+                contact["slipped"] = True
+        else:
+            contact["turning"] = 0
+            if self.v > 0 and abs(lat) < 20 and (pushed or abs(f - seat) < 1):
+                contact["straight"] += dt_ms
+
     def _touch_update(self):
         """触碰挡板是否被物体压住（挡板 = 车体坐标 x = cb+38、|y| <= 25 的窄条，装在漏斗窄端）。
 
@@ -466,6 +504,12 @@ class Sim:
             seat = g["cb"] + g["bumper_x"] + o["r"]   # 顶到挡板时的中心位置
             lo = seat - 12.0 - self.touch_eps
             hi = seat + 20.0 + self.touch_eps
+            if self.lab_touch:
+                contact = o.get("contact", {})
+                age = contact.get("straight", 0)
+                if (abs(l) >= 20 or contact.get("oblique") or contact.get("slipped")
+                        or 420 <= age < 480 or age >= 1010):
+                    continue
             if lo <= f <= hi and abs(l) <= g["bumper_half"] + o["r"] - 6.0:
                 self.touch_pressed = True
                 return
@@ -678,6 +722,8 @@ class Sim:
                 if not hit:
                     break
             moved = _hypot(o["x"] - x0, o["y"] - y0)
+            if self.lab_touch and self.g.get("v3"):
+                self._lab_contact(o, moved > 0.02, dt_ms)
             if moved > 0.02:
                 o["pushed_ms"] += dt_ms
                 o.setdefault("first_push_t", self.t)

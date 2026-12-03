@@ -81,7 +81,7 @@ BLACK_REFLECTION = 3.3          # measured 2026-12-01 左 S3（黑 3.1-3.6，n=3
 WHITE_REFLECTION = 33.2         # measured 2026-12-01 左 S3（白 32.9-33.4）；右 S4 实测 4.3 / 78.5
 RIGHT_BLACK_REFLECTION = 4.3     # S4 right
 RIGHT_WHITE_REFLECTION = 78.5
-COLOR_CONFIRMED = False         # 重跑 calibrate.py / probe_live.py 后再改 True
+COLOR_CONFIRMED = True          # 2026-12-03 lab1203：S3/S4 均 PASS
 # 场地实测（src/probe_live.py，2026-11-03，手推过白边 30s）：
 #   low20=0.7  high20=11.5  span=10.7  —— 黑白分离 ~16 倍，过渡在 0.5s 内完成（很陡）
 # 以上全部是旧底盘的数据，v3 需重测（见 docs/calibration.md 的 v3 段）。
@@ -180,9 +180,14 @@ SENSE_MODE = "reflection"      # bring-up 默认：换底盘后 SIGNATURES 已�
 #   finish rgb_mean=(58.7,16.4,12.0) bright 28.3..29.3（_probe_marker 重测，50/50 识别）
 # 注意：白线外侧是浅黄色木地板，rgb≈(56,47,37) 与白线几乎同色 -> 在 rgb 模式下
 # 两者都算 "white"，对沿边巡线有利（越界一定看得见），但不能用颜色区分"线"与"场外"。
-RGB_EDGE_BRIGHT = 25.0          # [TBD - invalidated by chassis rebuild 2026-11-17] floor/white 中点（旧底盘）
-RIGHT_RGB_EDGE_BRIGHT = None    # Fill from RGB calibration of S4.
-RIGHT_SIGNATURES = None         # Fill from calibrate_marker.py with CALIBRATION_SPOT = "right".
+RGB_EDGE_BRIGHT = 72.8          # 2026-12-03 实测：floor 4.3 / white 141.7 / finish 41.5
+RIGHT_RGB_EDGE_BRIGHT = 197.8   # 2026-12-03 实测：floor 11.3 / white 390.2 / finish 59.6
+RIGHT_SIGNATURES = {
+    "floor": {"mean": (7.1, 22.4, 4.2, 11.3, 21.0, 66.6), "tol": (3.1, 2.4, 2.8, 2.2, 6.0, 9.3)},
+    "white": {"mean": (425.9, 507.3, 237.4, 390.2, 36.4, 43.3), "tol": (12.4, 12.7, 4.7, 9.7, 4.0, 4.0)},
+    "finish": {"mean": (127.4, 40.0, 11.4, 59.6, 71.2, 22.4), "tol": (37.0, 5.2, 2.8, 14.5, 4.0, 4.0)},
+}
+FINISH_ROBUST = False           # 实验：用本侧白色校正红白混色。
 MARKER_CONFIRM = 2              # 色标须连续 2 个样本（100 ms）同类才确认。
                                 # 2026-11-10 实机：原值 3 时，60 mm/s 掠过色标只有 1-2 个样本，
                                 # 明明"扫到了红色"却不停车（日志里有多次孤立的 lab=finish）。
@@ -200,16 +205,11 @@ RED_RULE = (60.0, 28.0, 8.0)    # [TBD - invalidated by chassis rebuild 2026-11-
 
 # calibrate_marker.py 会打印一段可直接粘贴的 SIGNATURES。
 # 特征顺序：(r, g, b, bright, cr, cg)；tol 为 None 的维度不检查。
-# red 的 tol 比实测散布（±0.5）放宽到 10/8：实车行驶时光斑高度、车身俯仰都会变。
-# 已核对两两不重叠：floor 的 r 上界 13.9 < red 下界 48.7；
-# white 的 g 下界 41.6 > red 的 g 上界 26.4。
-SIGNATURES = {   # [TBD - invalidated by chassis rebuild 2026-11-17] 旧底盘实测，v3 必须重跑 calibrate_marker.py
-    "floor": {"mean": (4.8, 5.9, 5.2, 5.3, 29.7, 37.5),
-              "tol": (9.1, 10.7, 10.0, 9.6, 17.3, 20.9)},
-    "white": {"mean": (57.3, 51.1, 34.7, 47.7, 40.1, 35.8),
-              "tol": (16.1, 9.5, 22.7, 14.4, 4.0, 9.0)},
-    "finish": {"mean": (58.7, 16.4, 12.0, 29.0, 67.4, 18.8),
-               "tol": (10.0, 10.0, 10.0, 8.0, 10.0, 10.0)},
+# 以下为 12-03 的 S3 实测；S4 白纸亮度约为 S3 的 2.75 倍，独立标定。
+SIGNATURES = {
+    "floor": {"mean": (1.6, 3.0, 8.4, 4.3, 12.1, 23.0), "tol": (2.8, 2.1, 2.5, 2.3, 17.9, 10.6)},
+    "white": {"mean": (129.2, 144.4, 151.5, 141.7, 30.4, 34.0), "tol": (2.2, 3.0, 2.5, 2.3, 4.0, 4.0)},
+    "finish": {"mean": (108.0, 7.5, 9.0, 41.5, 86.8, 6.0), "tol": (6.9, 2.2, 2.0, 2.9, 4.0, 4.0)},
 }
 
 # ============================================================
@@ -220,7 +220,7 @@ SIGNATURES = {   # [TBD - invalidated by chassis rebuild 2026-11-17] 旧底盘�
 # "calib"          : 找终点 -> 色标定位 -> 场上转角自标定（打印 turn_k），不需要物体
 # "capture"        : 只做搜索 + 负载嫌疑 + tap 确认（不放物体时测误报率）
 # "full"           : 找终点 -> 自标定 -> 随机反弹搜索 -> tap 确认 -> 推送 -> 交付
-MISSION_MODE = "edge_to_finish"
+MISSION_MODE = "full"           # 整场寻宝、推送、交付
 MISSION_MAX_MS = 900000         # 整场兜底（full 模式需要数分钟）
 # 启动由 mission.py 的 RIGHT 按键明确确认；pbrun.cmd 不会自动触发运动。
 
@@ -367,6 +367,7 @@ MAX_TURN_RATE = 120             # hold_heading 的转向率限幅（deg/s）
 
 # ---- 捕获：触碰传感器 ----
 USE_TOUCH = True                # 捕获 = 触碰挡板被压住（不再用负载嫌疑 + tap 确认）
+CARRY_CONFIRM_STRAIGHT = False  # 实验：内场直推时短暂延长触碰复核窗口。
 LOST_MS = 400                   # 推送中连续这么久没压住 = 物体丢了
 
 # ---- 定场地轴向：在边上采样白带点拟合（不贴边巡线） ----
@@ -551,8 +552,9 @@ GRID_MARKER_FIRST = False      # Search for paper before seating the tyre in ful
 
 GRID_TURN_RETREAT_MM = 120.0    # Total retreat while seeking clearance for one localized turn.
 GRID_BLIND_RETREAT_MM = 160.0   # Net reverse travel allowed without a new line anchor, mm.
-TURN_BIAS_DEG = 1.35             # Magnitude per turn, in degrees.
-TURN_BIAS_DIR = "cw"            # Provisional. Measure the residual with probe_turn_bias.py.
+# 90°/s 基线为 0°、13° CCW、15° CCW。0.65° 补偿仅将实偏 15→12°（编码器 +9.8°），关闭。
+TURN_BIAS_DEG = 0.0
+TURN_BIAS_DIR = "ccw"
 GRID_REPLAN_BLOCKED_LANES = False     # Trial: retry from a line and keep searching for the paper.
 GRID_FORWARD_TURN_CLEARANCE = False  # Try a sensor-guarded forward step before a blocked turn.
 GRID_INBOARD_LANE_ENTRY = False      # Retry a blocked lateral entry from an inset waypoint.
@@ -596,5 +598,5 @@ BACKOFF_TOL_MM = 3.0          # rotate(): white-line backoff must reach the requ
 # calibrate.py / calibrate_marker.py print RGB_CAL_REV / RIGHT_RGB_CAL_REV = HARDWARE_REV
 # next to the values to paste; mission.py arms only when both equal HARDWARE_REV.
 HARDWARE_REV = "v3-2026-11-17"
-RGB_CAL_REV = None             # S3 (left) RGB calibration revision, pasted from calibrate*.py
-RIGHT_RGB_CAL_REV = None       # S4 (right) RGB calibration revision, pasted from calibrate*.py
+RGB_CAL_REV = "v3-2026-11-17"
+RIGHT_RGB_CAL_REV = "v3-2026-11-17"

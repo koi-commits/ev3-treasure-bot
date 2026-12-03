@@ -17,7 +17,7 @@ class TestParseLogs(unittest.TestCase):
     def test_parse_mission_and_demo(self):
         d = tempfile.mkdtemp()
         out, _ = run_script("mission", Sim(start=(600, 450, 0.4), seed=1, buttons=press_right()),
-                            FOLLOW_MAX_MS=20000)
+                            MISSION_MODE="edge_to_finish", FOLLOW_MAX_MS=20000)
         open(os.path.join(d, "mission_1.txt"), "w", encoding="utf-8").write(out)
         out, _ = run_script("demo_edge", Sim(start=(600, 450, 0.0), seed=1, buttons=press_right()))
         open(os.path.join(d, "demo_edge_1.txt"), "w", encoding="utf-8").write(out)

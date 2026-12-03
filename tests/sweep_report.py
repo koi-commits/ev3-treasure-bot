@@ -140,7 +140,7 @@ def run_one(args, arena=LAB_ARENA, lab_calibration=True):
         geom = lab_geom()
         lab = dict(LAB_GEOMETRY)
     s = Sim(W=width, H=height, start=start, seed=seed, buttons=press_right(), markers=[mk],
-            objects=[tyre], max_ms=910000, geom=geom, **odo)
+            objects=[tyre], max_ms=910000, geom=geom, lab_touch=len(args) > 11 and args[11], **odo)
     if demo_delay is not None:
         s.demo_frame_cost_ms = demo_delay
     diag = Diagnostics(s)
@@ -381,6 +381,7 @@ def main():
     ap.add_argument("--logs")
     ap.add_argument("--demo-delay-ms", type=int, choices=(0, 30),
                     help="record presentation metrics and model screen I/O time at stops")
+    ap.add_argument("--lab-touch", action="store_true", help="12-03 plow contact model")
     ap.add_argument("--jobs", type=int, default=os.cpu_count() or 1)
     ap.add_argument("--placements", default=",".join(PLACEMENTS))
     ap.add_argument("--odo-scale", type=float, default=None,
@@ -406,7 +407,7 @@ def main():
         os.makedirs(a.logs, exist_ok=True)
     places = a.placements.split(",")
     ablation = "" if a.ablation == "baseline" else a.ablation
-    jobs = [(s, p, ov, a.logs, a.slip, a.odo_scale, a.geom, a.paper, ablation, True, a.demo_delay_ms) for p in places
+    jobs = [(s, p, ov, a.logs, a.slip, a.odo_scale, a.geom, a.paper, ablation, True, a.demo_delay_ms, a.lab_touch) for p in places
             for s in range(a.offset, a.offset + a.seeds)]
     if a.jobs > 1:
         with Pool(a.jobs) as pool:

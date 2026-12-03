@@ -240,9 +240,10 @@ class FailedTurnTests(unittest.TestCase):
             asyncio.run(env["rotate"](90.0))
 
     def test_sim_jam_after_localization_never_drives_on(self):
-        # Every in-place turn jams from t = 90 s (lanes): the robot must stop,
-        # re-plan, and abort after TURN_FAIL_LIMIT, never translating onward.
-        out, s, trace = lab_run(0, jam_turns=(90000.0, 1e9))
+        baseline, _, _ = lab_run(0, max_ms=900000)
+        localized = event_time(baseline, "localized: bounds")
+        self.assertIsNotNone(localized)
+        out, s, trace = lab_run(0, jam_turns=(localized + 1, 1e9), max_ms=900000)
         t_fail = event_time(out, "turn FAILED")
         self.assertIsNotNone(t_fail, out[-3000:])
         self.assertIn("result: ABORT ('turn failed 3 times',)", out)
@@ -278,21 +279,27 @@ class ArmingGateTests(unittest.TestCase):
         c.update(overrides)
         return run_script("mission", sim, allow_timeout=True, **c)
 
-    def test_committed_config_is_refused(self):
+    def test_unverified_config_is_refused(self):
         import arming
         repo = repo_colour_config()
         cfg = NS(**dict(repo, USE_RIGHT_SENSOR=True, FINISH_LABEL="finish",
                         BLACK_REFLECTION=3.3, WHITE_REFLECTION=33.2,
                         RIGHT_BLACK_REFLECTION=4.3, RIGHT_WHITE_REFLECTION=78.5))
+        self.assertEqual(arming.calibration_problems(cfg), [])
+        cfg.COLOR_CONFIRMED = False
+        cfg.RGB_CAL_REV = cfg.RIGHT_RGB_CAL_REV = None
+        cfg.RIGHT_RGB_EDGE_BRIGHT = cfg.RIGHT_SIGNATURES = None
         problems = arming.calibration_problems(cfg)
         self.assertIn("COLOR_CONFIRMED is False", problems)
         self.assertIn("S3 RGB CAL_REV not " + repo["HARDWARE_REV"], problems)
         self.assertIn("S4 RGB threshold missing", problems)
         self.assertIn("S4 signatures missing", problems)
 
-    def test_committed_config_never_moves_in_sim(self):
+    def test_missing_right_calibration_never_moves_in_sim(self):
         s = Sim(start=(500, 400, 0), buttons=press_right(), max_ms=40000)
-        out, s = self.run_mission(s, **repo_colour_config())
+        calibration = repo_colour_config()
+        calibration["RIGHT_SIGNATURES"] = None
+        out, s = self.run_mission(s, **calibration)
         self.assertIn("ARM REFUSED", out)
         self.assertIn("S4 signatures missing", out)
         self.assertNotIn("RIGHT to start", out)
@@ -555,10 +562,15 @@ class GuardedReleaseTests(unittest.TestCase):
         self.assertFalse(asyncio.run(env["grid_release_delivered"]()))
 
     def test_sim_jammed_release_stops_without_confirmation_moves(self):
-        out, s, trace = lab_run(3, max_ms=900000)
+        out, s, trace = lab_run(46, max_ms=900000)
+        self.assertIn("result: DELIVERED", out)
+        x0, y0, x1, y1 = E.marker_inside_rect(s.markers[0], s.W, s.H)
+        tyre = s.objects[0]
+        self.assertFalse(tyre["out"])
+        self.assertTrue(x0 <= tyre["x"] <= x1 and y0 <= tyre["y"] <= y1)
         t = last_event_time(out, "push leg final ok")
-        self.assertIsNotNone(t, "seed 3 no longer delivers; pick another delivering seed")
-        out, s, trace = lab_run(3, max_ms=900000, jam_reverse=(t, t + 2500))
+        self.assertIsNotNone(t, "baseline must reach the final push before injecting the reverse jam")
+        out, s, trace = lab_run(46, max_ms=900000, jam_reverse=(t, t + 2500))
         self.assertIn("release: retreat", out)
         self.assertIn("result: DELIVERY_UNCONFIRMED (release blocked)", out)
         self.assertLess(path_after(trace, t + 50), 40.0)

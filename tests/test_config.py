@@ -81,8 +81,8 @@ class TestConfigGeometry(unittest.TestCase):
         self.assertEqual((self.cfg.TURN_RATE, self.cfg.TURN_ACCEL), (90, 200))
         self.assertEqual(self.cfg.GRID_PASSES, 4)
         self.assertTrue(self.cfg.GRID_REPLAN_BLOCKED_LANES)
-        self.assertAlmostEqual(self.cfg.GRID_TURN_BIAS_COMPENSATION_DEG, 1.35)
-        reversed_cfg = harness.fresh_config(TURN_BIAS_DIR="ccw")
+        self.assertAlmostEqual(self.cfg.GRID_TURN_BIAS_COMPENSATION_DEG, 0.0)
+        reversed_cfg = harness.fresh_config(TURN_BIAS_DEG=1.35, TURN_BIAS_DIR="ccw")
         self.assertAlmostEqual(reversed_cfg.GRID_TURN_BIAS_COMPENSATION_DEG, -1.35)
 
     def test_marker_min_hits_is_sane(self):
