@@ -1,0 +1,9 @@
+[pbrun] hub=Platypus
+.\pbrun.cmd : Connected to Platypus (EV3 brick, firmware 4.1.2).
+所在位置 行:1 字符: 129
++ ... ew($false); .\pbrun.cmd --command "print('tiny ok')" *> logs\1203-usb ...
++                 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (Connected to Pl...irmware 4.1.2).:String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+tiny ok

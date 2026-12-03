@@ -1,0 +1,21 @@
+[pbrun] hub=Platypus
+.\pbrun.cmd : Connected to Platypus (EV3 brick, firmware 4.1.2).
+所在位置 行:1 字符: 129
++ ... ew($false); .\pbrun.cmd src\check_env.py *> logs\1203-env.txt; Write- ...
++                 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (Connected to Pl...irmware 4.1.2).:String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+=== check_env ===
+Battery: 8073 mV
+hub: Platypus
+usb: True ble: False
+--- ports ---
+L: Port.C R: Port.B C: Port.S3
+angle L/R: 0 0
+color refl/amb: 0.6 2.0
+color class: Color.NONE
+WARN: no reflection -> sensor sees nothing
+TBD: ports,left_right,directions,color
+press RIGHT to beep
+=== OK ===

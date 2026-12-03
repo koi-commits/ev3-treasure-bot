@@ -1,0 +1,313 @@
+[pbrun] hub=Platypus
+.\pbrun.cmd : Connected to Platypus (EV3 brick, firmware 4.1.2).
+所在位置 行:1 字符: 308
++ ... "Platypus"; .\pbrun.cmd src\calibrate_marker.py *> logs\1203-marker-r ...
++                 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (Connected to Pl...irmware 4.1.2).:String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+MARKER CAL right
+right spot on FLOOR, RIGHT
+sampling floor
+floor   rgb_mean=(7.1,22.5,4.2) bright 10.3..12.0
+   raw rgb: [(6, 22, 4), (6, 22, 4), (6, 22, 4), (6, 22, 4), (7, 23, 5), (8, 23, 4), (7, 22, 3), (7, 23, 4), (8, 23, 5), (7, 23, 4), (8, 22, 5), (8, 21, 5), (6, 22, 3), (7, 22, 4), (6, 22, 3), (6, 22, 3), (7, 23, 4), (8, 23, 4), (7, 23, 5), (6, 22, 4), (8, 23, 5), (7, 22, 3), (7, 22, 4), (8, 23, 5), (8, 23, 5), (7, 22, 4), (8, 23, 4), (7, 21, 3), (7, 23, 5), (8, 23, 4), (7, 23, 5), (6, 22, 4), (8, 23, 5), (8, 23, 5), (6, 22, 4), (7, 22, 4), (8, 23, 5), (7, 23, 4), (8, 22, 5), (7, 23, 5)]
+right spot on WHITE, RIGHT
+sampling white
+white   rgb_mean=(425.9,507.3,237.4) bright 383.7..395.3
+   raw rgb: [(429, 512, 238), (425, 507, 237), (427, 509, 239), (426, 508, 237), (425, 507, 237), (425, 508, 237), (427, 508, 237), (427, 508, 238), (429, 510, 239), (430, 511, 239), (431, 512, 239), (432, 513, 241), (431, 512, 238), (431, 512, 239), (430, 511, 238), (425, 507, 237), (424, 506, 237), (424, 504, 236), (424, 504, 236), (423, 504, 237), (428, 508, 238), (427, 508, 238), (426, 507, 237), (426, 507, 237), (424, 505, 237), (423, 505, 237), (424, 506, 237), (425, 507, 237), (422, 504, 236), (422, 503, 236), (418, 498, 235), (420, 501, 235), (421, 503, 236), (425, 507, 237), (427, 509, 237), (425, 506, 237), (425, 507, 237), (427, 509, 237), (428, 510, 239), (428, 509, 238)]
+right spot on FINISH (avoid white 1), RIGHT
+sampling finish
+finish  rgb_mean=(127.4,40.0,11.4) bright 56.0..68.3
+   raw rgb: [(148, 44, 13), (145, 43, 12), (140, 42, 12), (139, 42, 12), (139, 41, 12), (139, 41, 12), (138, 41, 12), (140, 41, 12), (140, 41, 12), (139, 41, 12), (140, 42, 12), (139, 41, 12), (132, 40, 11), (130, 40, 11), (128, 39, 10), (128, 40, 12), (127, 39, 12), (124, 40, 11), (121, 39, 10), (120, 39, 11), (119, 38, 11), (120, 39, 11), (119, 39, 11), (121, 39, 12), (120, 38, 10), (122, 40, 12), (119, 39, 11), (120, 40, 12), (120, 39, 12), (120, 39, 10), (122, 40, 11), (120, 39, 11), (119, 39, 11), (121, 40, 12), (120, 39, 11), (119, 39, 11), (120, 40, 11), (119, 39, 11), (119, 39, 11), (120, 40, 11)]
+right spot on EXTRA, RIGHT
+skip extra
+==== RESULT: PASS ====
+---- paste into src/config.py (section 9) ----
+RIGHT_RGB_EDGE_BRIGHT = 197.8
+RIGHT_SIGNATURES = {
+    "floor": {"mean": (7.1, 22.4, 4.2, 11.3, 21.0, 66.6), "tol": (3.1, 2.4, 2.8, 2.2, 6.0, 9.3)},
+    "white": {"mean": (425.9, 507.3, 237.4, 390.2, 36.4, 43.3), "tol": (12.4, 12.7, 4.7, 9.7, 4.0, 4.0)},
+    "finish": {"mean": (127.4, 40.0, 11.4, 59.6, 71.2, 22.4), "tol": (37.0, 5.2, 2.8, 14.5, 4.0, 4.0)},
+}
+RIGHT_RGB_CAL_REV = "v3-2026-11-17"
+----
+PASS
+LIVE (CENTER=quit)
+rgb=(10, 25, 11) label=None d=1000000000.00 confirmed=None
+rgb=(10, 26, 11) label=None d=1000000000.00 confirmed=None
+rgb=(10, 26, 10) label=None d=1000000000.00 confirmed=None
+rgb=(9, 26, 11) label=None d=1000000000.00 confirmed=None
+rgb=(9, 26, 10) label=None d=1000000000.00 confirmed=None
+rgb=(10, 26, 11) label=None d=1000000000.00 confirmed=None
+rgb=(10, 26, 10) label=None d=1000000000.00 confirmed=None
+rgb=(11, 27, 11) label=None d=1000000000.00 confirmed=None
+rgb=(11, 27, 12) label=None d=1000000000.00 confirmed=None
+rgb=(9, 26, 11) label=None d=1000000000.00 confirmed=None
+rgb=(9, 26, 11) label=None d=1000000000.00 confirmed=None
+rgb=(10, 26, 11) label=None d=1000000000.00 confirmed=None
+rgb=(9, 26, 10) label=None d=1000000000.00 confirmed=None
+rgb=(10, 27, 11) label=None d=1000000000.00 confirmed=None
+rgb=(9, 26, 11) label=None d=1000000000.00 confirmed=None
+rgb=(10, 26, 11) label=None d=1000000000.00 confirmed=None
+rgb=(10, 26, 11) label=None d=1000000000.00 confirmed=None
+rgb=(10, 26, 11) label=None d=1000000000.00 confirmed=None
+rgb=(10, 27, 11) label=None d=1000000000.00 confirmed=None
+rgb=(11, 27, 12) label=None d=1000000000.00 confirmed=None
+rgb=(10, 27, 11) label=None d=1000000000.00 confirmed=None
+rgb=(10, 26, 11) label=None d=1000000000.00 confirmed=None
+rgb=(9, 26, 10) label=None d=1000000000.00 confirmed=None
+rgb=(9, 26, 11) label=None d=1000000000.00 confirmed=None
+rgb=(10, 26, 10) label=None d=1000000000.00 confirmed=None
+rgb=(10, 26, 10) label=None d=1000000000.00 confirmed=None
+rgb=(11, 27, 11) label=None d=1000000000.00 confirmed=None
+rgb=(10, 26, 10) label=None d=1000000000.00 confirmed=None
+rgb=(10, 26, 11) label=None d=1000000000.00 confirmed=None
+rgb=(10, 27, 11) label=None d=1000000000.00 confirmed=None
+rgb=(9, 26, 11) label=None d=1000000000.00 confirmed=None
+rgb=(11, 27, 12) label=None d=1000000000.00 confirmed=None
+rgb=(10, 26, 11) label=None d=1000000000.00 confirmed=None
+rgb=(10, 26, 9) label=None d=1000000000.00 confirmed=None
+rgb=(10, 26, 11) label=None d=1000000000.00 confirmed=None
+rgb=(9, 26, 11) label=None d=1000000000.00 confirmed=None
+rgb=(10, 26, 11) label=None d=1000000000.00 confirmed=None
+rgb=(11, 27, 11) label=None d=1000000000.00 confirmed=None
+rgb=(11, 26, 11) label=None d=1000000000.00 confirmed=None
+rgb=(10, 26, 10) label=None d=1000000000.00 confirmed=None
+rgb=(11, 27, 12) label=None d=1000000000.00 confirmed=None
+rgb=(9, 26, 11) label=None d=1000000000.00 confirmed=None
+rgb=(10, 27, 11) label=None d=1000000000.00 confirmed=None
+rgb=(10, 26, 11) label=None d=1000000000.00 confirmed=None
+rgb=(11, 27, 12) label=None d=1000000000.00 confirmed=None
+rgb=(10, 26, 10) label=None d=1000000000.00 confirmed=None
+rgb=(11, 27, 12) label=None d=1000000000.00 confirmed=None
+rgb=(10, 26, 11) label=None d=1000000000.00 confirmed=None
+rgb=(10, 26, 10) label=None d=1000000000.00 confirmed=None
+rgb=(11, 27, 12) label=None d=1000000000.00 confirmed=None
+rgb=(10, 27, 11) label=None d=1000000000.00 confirmed=None
+rgb=(10, 26, 10) label=None d=1000000000.00 confirmed=None
+rgb=(10, 27, 11) label=None d=1000000000.00 confirmed=None
+rgb=(9, 26, 10) label=None d=1000000000.00 confirmed=None
+rgb=(10, 26, 11) label=None d=1000000000.00 confirmed=None
+rgb=(10, 26, 10) label=None d=1000000000.00 confirmed=None
+rgb=(10, 26, 11) label=None d=1000000000.00 confirmed=None
+rgb=(10, 26, 11) label=None d=1000000000.00 confirmed=None
+rgb=(11, 26, 12) label=None d=1000000000.00 confirmed=None
+rgb=(10, 26, 12) label=None d=1000000000.00 confirmed=None
+rgb=(10, 27, 11) label=None d=1000000000.00 confirmed=None
+rgb=(11, 27, 11) label=None d=1000000000.00 confirmed=None
+rgb=(10, 26, 11) label=None d=1000000000.00 confirmed=None
+rgb=(11, 27, 12) label=None d=1000000000.00 confirmed=None
+rgb=(10, 26, 10) label=None d=1000000000.00 confirmed=None
+rgb=(10, 26, 11) label=None d=1000000000.00 confirmed=None
+rgb=(10, 25, 11) label=None d=1000000000.00 confirmed=None
+rgb=(10, 26, 11) label=None d=1000000000.00 confirmed=None
+rgb=(10, 25, 11) label=None d=1000000000.00 confirmed=None
+rgb=(9, 26, 11) label=None d=1000000000.00 confirmed=None
+rgb=(9, 27, 11) label=None d=1000000000.00 confirmed=None
+rgb=(11, 27, 12) label=None d=1000000000.00 confirmed=None
+rgb=(9, 26, 11) label=None d=1000000000.00 confirmed=None
+rgb=(11, 27, 11) label=None d=1000000000.00 confirmed=None
+rgb=(10, 27, 11) label=None d=1000000000.00 confirmed=None
+rgb=(10, 25, 10) label=None d=1000000000.00 confirmed=None
+rgb=(10, 26, 10) label=None d=1000000000.00 confirmed=None
+rgb=(9, 26, 11) label=None d=1000000000.00 confirmed=None
+rgb=(10, 26, 10) label=None d=1000000000.00 confirmed=None
+rgb=(9, 26, 10) label=None d=1000000000.00 confirmed=None
+rgb=(10, 26, 11) label=None d=1000000000.00 confirmed=None
+rgb=(10, 26, 11) label=None d=1000000000.00 confirmed=None
+rgb=(11, 27, 11) label=None d=1000000000.00 confirmed=None
+rgb=(10, 26, 10) label=None d=1000000000.00 confirmed=None
+rgb=(10, 26, 11) label=None d=1000000000.00 confirmed=None
+rgb=(10, 26, 10) label=None d=1000000000.00 confirmed=None
+rgb=(9, 26, 11) label=None d=1000000000.00 confirmed=None
+rgb=(10, 26, 11) label=None d=1000000000.00 confirmed=None
+rgb=(9, 26, 11) label=None d=1000000000.00 confirmed=None
+rgb=(10, 26, 11) label=None d=1000000000.00 confirmed=None
+rgb=(10, 26, 10) label=None d=1000000000.00 confirmed=None
+rgb=(10, 26, 11) label=None d=1000000000.00 confirmed=None
+rgb=(10, 26, 11) label=None d=1000000000.00 confirmed=None
+rgb=(8, 27, 11) label=None d=1000000000.00 confirmed=None
+rgb=(10, 26, 11) label=None d=1000000000.00 confirmed=None
+rgb=(10, 26, 10) label=None d=1000000000.00 confirmed=None
+rgb=(10, 26, 10) label=None d=1000000000.00 confirmed=None
+rgb=(11, 27, 12) label=None d=1000000000.00 confirmed=None
+rgb=(10, 27, 11) label=None d=1000000000.00 confirmed=None
+rgb=(11, 27, 12) label=None d=1000000000.00 confirmed=None
+rgb=(9, 26, 11) label=None d=1000000000.00 confirmed=None
+rgb=(9, 26, 11) label=None d=1000000000.00 confirmed=None
+rgb=(9, 26, 10) label=None d=1000000000.00 confirmed=None
+rgb=(10, 26, 10) label=None d=1000000000.00 confirmed=None
+rgb=(10, 27, 11) label=None d=1000000000.00 confirmed=None
+rgb=(10, 27, 11) label=None d=1000000000.00 confirmed=None
+rgb=(9, 26, 11) label=None d=1000000000.00 confirmed=None
+rgb=(11, 27, 11) label=None d=1000000000.00 confirmed=None
+rgb=(11, 27, 12) label=None d=1000000000.00 confirmed=None
+rgb=(10, 27, 11) label=None d=1000000000.00 confirmed=None
+rgb=(10, 27, 11) label=None d=1000000000.00 confirmed=None
+rgb=(11, 27, 12) label=None d=1000000000.00 confirmed=None
+rgb=(9, 26, 11) label=None d=1000000000.00 confirmed=None
+rgb=(10, 26, 10) label=None d=1000000000.00 confirmed=None
+rgb=(10, 26, 10) label=None d=1000000000.00 confirmed=None
+rgb=(9, 25, 10) label=None d=1000000000.00 confirmed=None
+rgb=(10, 26, 11) label=None d=1000000000.00 confirmed=None
+rgb=(10, 27, 12) label=None d=1000000000.00 confirmed=None
+rgb=(10, 27, 11) label=None d=1000000000.00 confirmed=None
+rgb=(9, 26, 10) label=None d=1000000000.00 confirmed=None
+rgb=(10, 26, 11) label=None d=1000000000.00 confirmed=None
+rgb=(9, 26, 11) label=None d=1000000000.00 confirmed=None
+rgb=(10, 26, 11) label=None d=1000000000.00 confirmed=None
+rgb=(11, 27, 11) label=None d=1000000000.00 confirmed=None
+rgb=(10, 26, 11) label=None d=1000000000.00 confirmed=None
+rgb=(9, 25, 10) label=None d=1000000000.00 confirmed=None
+rgb=(10, 26, 11) label=None d=1000000000.00 confirmed=None
+rgb=(10, 26, 10) label=None d=1000000000.00 confirmed=None
+rgb=(10, 26, 10) label=None d=1000000000.00 confirmed=None
+rgb=(10, 26, 11) label=None d=1000000000.00 confirmed=None
+rgb=(10, 26, 11) label=None d=1000000000.00 confirmed=None
+rgb=(10, 27, 12) label=None d=1000000000.00 confirmed=None
+rgb=(9, 27, 11) label=None d=1000000000.00 confirmed=None
+rgb=(10, 26, 10) label=None d=1000000000.00 confirmed=None
+rgb=(10, 26, 11) label=None d=1000000000.00 confirmed=None
+rgb=(10, 26, 10) label=None d=1000000000.00 confirmed=None
+rgb=(9, 27, 11) label=None d=1000000000.00 confirmed=None
+rgb=(10, 26, 11) label=None d=1000000000.00 confirmed=None
+rgb=(9, 26, 11) label=None d=1000000000.00 confirmed=None
+rgb=(9, 26, 11) label=None d=1000000000.00 confirmed=None
+rgb=(11, 27, 11) label=None d=1000000000.00 confirmed=None
+rgb=(10, 26, 11) label=None d=1000000000.00 confirmed=None
+rgb=(10, 26, 10) label=None d=1000000000.00 confirmed=None
+rgb=(11, 27, 10) label=None d=1000000000.00 confirmed=None
+rgb=(10, 26, 10) label=None d=1000000000.00 confirmed=None
+rgb=(9, 26, 11) label=None d=1000000000.00 confirmed=None
+rgb=(10, 26, 10) label=None d=1000000000.00 confirmed=None
+rgb=(10, 26, 10) label=None d=1000000000.00 confirmed=None
+rgb=(9, 26, 11) label=None d=1000000000.00 confirmed=None
+rgb=(10, 27, 11) label=None d=1000000000.00 confirmed=None
+rgb=(10, 26, 10) label=None d=1000000000.00 confirmed=None
+rgb=(11, 26, 11) label=None d=1000000000.00 confirmed=None
+rgb=(10, 26, 10) label=None d=1000000000.00 confirmed=None
+rgb=(10, 26, 11) label=None d=1000000000.00 confirmed=None
+rgb=(10, 26, 11) label=None d=1000000000.00 confirmed=None
+rgb=(10, 26, 11) label=None d=1000000000.00 confirmed=None
+rgb=(10, 26, 11) label=None d=1000000000.00 confirmed=None
+rgb=(9, 26, 11) label=None d=1000000000.00 confirmed=None
+rgb=(10, 26, 10) label=None d=1000000000.00 confirmed=None
+rgb=(10, 26, 10) label=None d=1000000000.00 confirmed=None
+rgb=(9, 26, 10) label=None d=1000000000.00 confirmed=None
+rgb=(10, 26, 10) label=None d=1000000000.00 confirmed=None
+rgb=(10, 26, 10) label=None d=1000000000.00 confirmed=None
+rgb=(10, 26, 11) label=None d=1000000000.00 confirmed=None
+rgb=(11, 27, 11) label=None d=1000000000.00 confirmed=None
+rgb=(10, 26, 11) label=None d=1000000000.00 confirmed=None
+rgb=(10, 26, 11) label=None d=1000000000.00 confirmed=None
+rgb=(10, 26, 11) label=None d=1000000000.00 confirmed=None
+rgb=(10, 26, 11) label=None d=1000000000.00 confirmed=None
+rgb=(10, 26, 11) label=None d=1000000000.00 confirmed=None
+rgb=(10, 26, 10) label=None d=1000000000.00 confirmed=None
+rgb=(9, 27, 11) label=None d=1000000000.00 confirmed=None
+rgb=(11, 27, 11) label=None d=1000000000.00 confirmed=None
+rgb=(10, 25, 10) label=None d=1000000000.00 confirmed=None
+rgb=(10, 26, 11) label=None d=1000000000.00 confirmed=None
+rgb=(11, 27, 12) label=None d=1000000000.00 confirmed=None
+rgb=(10, 26, 10) label=None d=1000000000.00 confirmed=None
+rgb=(10, 26, 10) label=None d=1000000000.00 confirmed=None
+rgb=(10, 26, 11) label=None d=1000000000.00 confirmed=None
+rgb=(10, 27, 10) label=None d=1000000000.00 confirmed=None
+rgb=(10, 27, 11) label=None d=1000000000.00 confirmed=None
+rgb=(11, 27, 12) label=None d=1000000000.00 confirmed=None
+rgb=(10, 26, 11) label=None d=1000000000.00 confirmed=None
+rgb=(9, 26, 11) label=None d=1000000000.00 confirmed=None
+rgb=(10, 26, 11) label=None d=1000000000.00 confirmed=None
+rgb=(10, 26, 11) label=None d=1000000000.00 confirmed=None
+rgb=(10, 26, 10) label=None d=1000000000.00 confirmed=None
+rgb=(10, 27, 11) label=None d=1000000000.00 confirmed=None
+rgb=(11, 27, 12) label=None d=1000000000.00 confirmed=None
+rgb=(11, 27, 12) label=None d=1000000000.00 confirmed=None
+rgb=(9, 26, 11) label=None d=1000000000.00 confirmed=None
+rgb=(9, 26, 10) label=None d=1000000000.00 confirmed=None
+rgb=(11, 27, 11) label=None d=1000000000.00 confirmed=None
+rgb=(10, 27, 11) label=None d=1000000000.00 confirmed=None
+rgb=(11, 27, 10) label=None d=1000000000.00 confirmed=None
+rgb=(10, 25, 11) label=None d=1000000000.00 confirmed=None
+rgb=(10, 26, 11) label=None d=1000000000.00 confirmed=None
+rgb=(11, 27, 12) label=None d=1000000000.00 confirmed=None
+rgb=(10, 26, 11) label=None d=1000000000.00 confirmed=None
+rgb=(10, 27, 11) label=None d=1000000000.00 confirmed=None
+rgb=(10, 26, 11) label=None d=1000000000.00 confirmed=None
+rgb=(10, 26, 10) label=None d=1000000000.00 confirmed=None
+rgb=(10, 26, 11) label=None d=1000000000.00 confirmed=None
+rgb=(9, 27, 11) label=None d=1000000000.00 confirmed=None
+rgb=(11, 27, 12) label=None d=1000000000.00 confirmed=None
+rgb=(10, 26, 10) label=None d=1000000000.00 confirmed=None
+rgb=(10, 26, 11) label=None d=1000000000.00 confirmed=None
+rgb=(10, 26, 11) label=None d=1000000000.00 confirmed=None
+rgb=(10, 27, 11) label=None d=1000000000.00 confirmed=None
+rgb=(10, 26, 10) label=None d=1000000000.00 confirmed=None
+rgb=(10, 26, 11) label=None d=1000000000.00 confirmed=None
+rgb=(10, 26, 11) label=None d=1000000000.00 confirmed=None
+rgb=(10, 27, 12) label=None d=1000000000.00 confirmed=None
+rgb=(11, 27, 11) label=None d=1000000000.00 confirmed=None
+rgb=(9, 26, 10) label=None d=1000000000.00 confirmed=None
+rgb=(11, 27, 11) label=None d=1000000000.00 confirmed=None
+rgb=(10, 27, 11) label=None d=1000000000.00 confirmed=None
+rgb=(10, 26, 10) label=None d=1000000000.00 confirmed=None
+rgb=(10, 26, 10) label=None d=1000000000.00 confirmed=None
+rgb=(10, 26, 11) label=None d=1000000000.00 confirmed=None
+rgb=(10, 25, 10) label=None d=1000000000.00 confirmed=None
+rgb=(10, 26, 10) label=None d=1000000000.00 confirmed=None
+rgb=(10, 27, 11) label=None d=1000000000.00 confirmed=None
+rgb=(10, 26, 10) label=None d=1000000000.00 confirmed=None
+rgb=(11, 27, 12) label=None d=1000000000.00 confirmed=None
+rgb=(10, 25, 11) label=None d=1000000000.00 confirmed=None
+rgb=(11, 27, 12) label=None d=1000000000.00 confirmed=None
+rgb=(9, 26, 11) label=None d=1000000000.00 confirmed=None
+rgb=(9, 26, 11) label=None d=1000000000.00 confirmed=None
+rgb=(10, 26, 10) label=None d=1000000000.00 confirmed=None
+rgb=(10, 26, 10) label=None d=1000000000.00 confirmed=None
+rgb=(10, 26, 11) label=None d=1000000000.00 confirmed=None
+rgb=(10, 26, 11) label=None d=1000000000.00 confirmed=None
+rgb=(11, 27, 12) label=None d=1000000000.00 confirmed=None
+rgb=(9, 26, 11) label=None d=1000000000.00 confirmed=None
+rgb=(10, 26, 10) label=None d=1000000000.00 confirmed=None
+rgb=(10, 26, 11) label=None d=1000000000.00 confirmed=None
+rgb=(11, 26, 12) label=None d=1000000000.00 confirmed=None
+rgb=(11, 27, 11) label=None d=1000000000.00 confirmed=None
+rgb=(10, 26, 11) label=None d=1000000000.00 confirmed=None
+rgb=(10, 25, 10) label=None d=1000000000.00 confirmed=None
+rgb=(10, 26, 10) label=None d=1000000000.00 confirmed=None
+rgb=(10, 26, 11) label=None d=1000000000.00 confirmed=None
+rgb=(10, 27, 11) label=None d=1000000000.00 confirmed=None
+rgb=(9, 27, 11) label=None d=1000000000.00 confirmed=None
+rgb=(11, 27, 12) label=None d=1000000000.00 confirmed=None
+rgb=(9, 27, 11) label=None d=1000000000.00 confirmed=None
+rgb=(9, 26, 11) label=None d=1000000000.00 confirmed=None
+rgb=(11, 27, 11) label=None d=1000000000.00 confirmed=None
+rgb=(11, 27, 12) label=None d=1000000000.00 confirmed=None
+rgb=(10, 26, 11) label=None d=1000000000.00 confirmed=None
+rgb=(9, 26, 11) label=None d=1000000000.00 confirmed=None
+rgb=(10, 26, 11) label=None d=1000000000.00 confirmed=None
+rgb=(10, 26, 10) label=None d=1000000000.00 confirmed=None
+rgb=(9, 26, 11) label=None d=1000000000.00 confirmed=None
+rgb=(11, 27, 12) label=None d=1000000000.00 confirmed=None
+rgb=(11, 27, 12) label=None d=1000000000.00 confirmed=None
+rgb=(10, 26, 11) label=None d=1000000000.00 confirmed=None
+rgb=(10, 26, 11) label=None d=1000000000.00 confirmed=None
+rgb=(11, 27, 12) label=None d=1000000000.00 confirmed=None
+rgb=(9, 26, 11) label=None d=1000000000.00 confirmed=None
+rgb=(10, 26, 11) label=None d=1000000000.00 confirmed=None
+rgb=(10, 26, 11) label=None d=1000000000.00 confirmed=None
+rgb=(10, 26, 10) label=None d=1000000000.00 confirmed=None
+rgb=(10, 26, 11) label=None d=1000000000.00 confirmed=None
+rgb=(10, 25, 11) label=None d=1000000000.00 confirmed=None
+rgb=(9, 26, 11) label=None d=1000000000.00 confirmed=None
+rgb=(10, 26, 10) label=None d=1000000000.00 confirmed=None
+rgb=(9, 26, 11) label=None d=1000000000.00 confirmed=None
+rgb=(10, 27, 11) label=None d=1000000000.00 confirmed=None
+rgb=(10, 26, 11) label=None d=1000000000.00 confirmed=None
+rgb=(10, 26, 11) label=None d=1000000000.00 confirmed=None
+rgb=(10, 25, 11) label=None d=1000000000.00 confirmed=None
+rgb=(10, 26, 11) label=None d=1000000000.00 confirmed=None
+rgb=(10, 26, 11) label=None d=1000000000.00 confirmed=None
+rgb=(10, 26, 11) label=None d=1000000000.00 confirmed=None
+rgb=(11, 27, 12) label=None d=1000000000.00 confirmed=None
+The program was stopped (SystemExit).
