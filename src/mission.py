@@ -4369,6 +4369,16 @@ async def grid_goto(pt, avoid=None):
     return "ok"
 
 
+def straight_contact_grace(final, sample):
+    """Allow a bounded re-contact window only on a fenced interior push."""
+    return (config.CARRY_CONFIRM_STRAIGHT and not final
+            and ctx.now() - ctx.last_press <= 2 * config.LOST_MS
+            and ctx.odom_trusted and not is_boundary(sample)
+            and wall_margin(*seat_point()) > config.NEAR_WALL_MM
+            and wall_margin(ctx.odom.x, ctx.odom.y) > config.NEAR_WALL_MM
+            and geofence_grid() > config.NEAR_WALL_MM and ctx.stall_ms == 0)
+
+
 async def grid_push_leg(P, X, tol, final):
     """Aligned push: stage behind the tyre at P on the line P -> X, then push
     it straight to X (no turning with the tyre). Returns 'ok' / 'infeasible'
@@ -4422,19 +4432,9 @@ async def grid_push_leg(P, X, tol, final):
         for _w, ss in sensor_samples(s):
             if ss.label == FINISH:
                 ctx.push_red_d = drive.distance()
-        if touched and carry_lost():
-            # Only the fenced interior staging leg can continue briefly without
-            # contact. A final push must keep its original release evidence.
-            confirm = (config.CARRY_CONFIRM_STRAIGHT and not final
-                       and ctx.now() - ctx.last_press <= 2 * config.LOST_MS
-                       and ctx.odom_trusted and not is_boundary(s)
-                       and wall_margin(*seat_point()) > config.NEAR_WALL_MM
-                       and wall_margin(ctx.odom.x, ctx.odom.y) > config.NEAR_WALL_MM
-                       and geofence_grid() > config.NEAR_WALL_MM
-                       and ctx.stall_ms == 0)
-            if not confirm:
-                drive.brake()
-                return "lost"
+        if touched and carry_lost() and not straight_contact_grace(final, s):
+            drive.brake()
+            return "lost"
         if touched:
             q = seat_point()
             rem = (X[0] - q[0]) * ux + (X[1] - q[1]) * uy

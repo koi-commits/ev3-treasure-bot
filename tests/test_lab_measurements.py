@@ -75,6 +75,27 @@ class LabMeasurementsTests(unittest.TestCase):
             self.assertFalse(sim.touch_pressed)
         self.assertGreater(sim.objects[0]["pushed_ms"], 0)
 
+    def test_straight_contact_grace_is_bounded_and_interior_only(self):
+        from types import SimpleNamespace as NS
+        from test_v3_safety import mission_functions
+        cfg = harness.fresh_config()
+        ctx = NS(now=lambda: 800, last_press=0, odom_trusted=True, stall_ms=0,
+                 odom=NS(x=300, y=300))
+        env = mission_functions("straight_contact_grace", config=cfg, ctx=ctx,
+                                is_boundary=lambda white: white, seat_point=lambda: (420, 300),
+                                wall_margin=min, geofence_grid=lambda: 300)
+        grace = env["straight_contact_grace"]
+        self.assertFalse(grace(False, False))
+        cfg.CARRY_CONFIRM_STRAIGHT = True
+        self.assertTrue(grace(False, False))
+        self.assertFalse(grace(True, False))
+        self.assertFalse(grace(False, True))
+        ctx.odom.y = cfg.NEAR_WALL_MM
+        self.assertFalse(grace(False, False))
+        ctx.odom.y = 300
+        ctx.now = lambda: 801
+        self.assertFalse(grace(False, False))
+
     def test_sim_reflection_ranges(self):
         sim = Sim(start=(500, 350, 0), noise=0)
         self.assertEqual([sim.read_sensor("reflection", i) for i in (0, 1)], [3.3, 4.3])
