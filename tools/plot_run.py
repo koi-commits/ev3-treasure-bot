@@ -1,6 +1,7 @@
 """Render one EV3 mission log as a PNG using desktop Matplotlib."""
 
 import argparse
+from dataclasses import replace
 from pathlib import Path
 
 from matplotlib.backends.backend_agg import FigureCanvasAgg
@@ -18,10 +19,37 @@ else:
 
 MILESTONES = {
     "CAPTURE": ("Capture", "^", "#137757", (-7, 9)),
-    "LOSS": ("Loss", "X", "#b94620", (-9, 10)),
+    "LOSS": ("Loss", "X", "#b94620", (-9, -15)),
     "RECOVER": ("Recover", "D", "#704ca6", (7, -15)),
     "DELIVERED": ("Delivered", "s", "#105886", (-9, -17)),
 }
+
+BEFORE_LOCALISATION = "before localisation (frame not yet aligned)"
+
+
+def split_path(run):
+    """Use timestamped success, since buffered poses follow the first ARENA line."""
+    if run.alignment_ms is None:
+        if run.localization_attempted or run.arena is None:
+            return run, None
+        # Older arena logs may contain no timestamped localization diagnostics.
+        return None, run
+
+    def portion(before):
+        def belongs(point):
+            return (point[0] < run.alignment_ms) == before
+
+        return replace(
+            run,
+            arena=None if before else run.arena,
+            lanes=[] if before else run.lanes,
+            marker=None if before else run.marker,
+            poses=[pose for pose in run.poses if belongs(pose)],
+            events={kind: [point for point in points if belongs(point)]
+                    for kind, points in run.events.items()},
+        )
+
+    return portion(True), portion(False)
 
 
 def plot_bounds(run, width_mm):
@@ -44,17 +72,56 @@ def plot_bounds(run, width_mm):
     return min(xs) - margin, min(ys) - margin, max(xs) + margin, max(ys) + margin
 
 
-def plot_run(run, output, width_mm=DEFAULT_PLOW_WIDTH_MM):
-    fig = Figure(figsize=(9, 7), layout="constrained")
-    fig.get_layout_engine().set(w_pad=0.12, h_pad=0.12)
-    FigureCanvasAgg(fig)
-    ax = fig.subplots()
+def set_map_axes(ax, run, width_mm):
     xmin, ymin, xmax, ymax = plot_bounds(run, width_mm)
     ax.set(xlabel="X (mm)", ylabel="Y (mm)", xlim=(xmin, xmax), ylim=(ymin, ymax))
     ax.set_aspect("equal")
     ax.set_facecolor("#fafbfc")
     ax.set_axisbelow(True)
     ax.grid(color="#e3e7ed", linewidth=0.7)
+    return xmin, ymin, xmax, ymax
+
+
+def plot_unaligned(ax, run, width_mm):
+    set_map_axes(ax, replace(run, arena=None, lanes=[], marker=None), width_mm)
+    ax.set(xlabel="Pre-alignment X (mm)", ylabel="Pre-alignment Y (mm)")
+    if run.poses:
+        _, xs, ys = zip(*run.poses)
+        line, = ax.plot(
+            xs, ys, linestyle="--", color="#aeb5bf", linewidth=2.2,
+            marker="." if len(xs) == 1 else None, label=BEFORE_LOCALISATION,
+        )
+        ax.legend(handles=[line], loc="upper center", bbox_to_anchor=(0.5, -0.10),
+                  fontsize=8)
+    plot_events(ax, run.events)
+
+
+def plot_run(run, output, width_mm=DEFAULT_PLOW_WIDTH_MM):
+    unaligned, aligned = split_path(run)
+    show_both = aligned is not None and unaligned is not None and (
+        unaligned.poses or any(unaligned.events.values())
+    )
+    fig = Figure(figsize=(12, 7) if show_both else (9, 7), layout="constrained")
+    fig.get_layout_engine().set(w_pad=0.12, h_pad=0.12)
+    FigureCanvasAgg(fig)
+    if show_both:
+        ax, before_ax = fig.subplots(1, 2, gridspec_kw={"width_ratios": [2, 1]})
+        plot_unaligned(before_ax, unaligned, width_mm)
+    else:
+        ax = fig.subplots()
+    if aligned is None:
+        plot_unaligned(ax, unaligned, width_mm)
+    else:
+        plot_aligned(fig, ax, aligned, width_mm)
+
+    elapsed = f"{run.end_ms / 1000:.2f} s" if run.end_ms is not None else "Time unavailable"
+    outcome = "Reported delivery" if run.outcome == "delivered" else run.outcome
+    ax.set_title(f"{outcome} · {elapsed}", loc="left", fontsize=17, weight="bold", pad=12)
+    fig.savefig(output, format="png", dpi=160)
+
+
+def plot_aligned(fig, ax, run, width_mm):
+    xmin, ymin, xmax, ymax = set_map_axes(ax, run, width_mm)
     handles = []
 
     if run.poses:
@@ -96,20 +163,29 @@ def plot_run(run, output, width_mm=DEFAULT_PLOW_WIDTH_MM):
             path = ax.scatter(xs, ys, c=[times[0] / 1000], cmap="viridis", norm=norm, zorder=3)
         fig.colorbar(path, ax=ax, label="Elapsed time (s)", shrink=0.72, pad=0.03)
 
-    if run.events["RED"]:
-        _, xs, ys = zip(*run.events["RED"])
-        handles.append(ax.scatter(
-            xs, ys, s=24, color="#d22f49", edgecolors="white", linewidths=0.6,
-            label="Red hit", zorder=4,
-        ))
+    red = plot_events(ax, run.events)
+    if red is not None:
+        handles.append(red)
     if run.marker:
         handles.append(ax.scatter(
             *run.marker, marker="*", s=220, color="#efad30", edgecolors="#694e23",
             linewidths=0.8, label="Marker estimate", zorder=4,
         ))
 
+    if handles:
+        ax.legend(handles=handles, loc="upper center", bbox_to_anchor=(0.5, -0.10), ncol=3)
+
+
+def plot_events(ax, events):
+    red = None
+    if events["RED"]:
+        _, xs, ys = zip(*events["RED"])
+        red = ax.scatter(
+            xs, ys, s=24, color="#d22f49", edgecolors="white", linewidths=0.6,
+            label="Red hit", zorder=4,
+        )
     for kind, (label, marker, color, offset) in MILESTONES.items():
-        for _, x, y in run.events[kind]:
+        for _, x, y in events[kind]:
             ax.scatter(x, y, marker=marker, s=62, color=color, edgecolors="white", zorder=5)
             ax.annotate(
                 label, (x, y), xytext=offset, textcoords="offset points",
@@ -117,11 +193,7 @@ def plot_run(run, output, width_mm=DEFAULT_PLOW_WIDTH_MM):
                 color=color, fontsize=9, weight="semibold", zorder=6,
                 bbox={"facecolor": "#fafbfc", "edgecolor": "none", "alpha": 0.85, "pad": 1.5},
             )
-    if handles:
-        ax.legend(handles=handles, loc="upper center", bbox_to_anchor=(0.5, -0.10), ncol=3)
-    elapsed = f"{run.end_ms / 1000:.2f} s" if run.end_ms is not None else "Time unavailable"
-    ax.set_title(f"{run.outcome} · {elapsed}", loc="left", fontsize=17, weight="bold", pad=12)
-    fig.savefig(output, format="png", dpi=160)
+    return red
 
 
 def main():

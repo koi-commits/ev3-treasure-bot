@@ -1,5 +1,6 @@
 """Read mission events and estimate the union of their swept path."""
 
+import re
 from codecs import BOM_UTF16_LE, BOM_UTF8
 from dataclasses import dataclass, field
 from math import ceil, floor, isfinite
@@ -10,6 +11,9 @@ POINT_EVENTS = ("RED", "CAPTURE", "LOSS", "RECOVER", "DELIVERED")
 Point = Tuple[float, float]
 Bounds = Tuple[float, float, float, float]
 TimedPoint = Tuple[int, float, float]
+LOCALIZATION_EVENT = re.compile(
+    r"^\[\s*(\d+)\]\s+(localized: bounds\b|line square: re-anchored in a fresh frame\b|arena axis\b)"
+)
 
 
 @dataclass
@@ -24,6 +28,8 @@ class Run:
     exit_reason: Optional[str] = None
     end_ms: Optional[int] = None
     exit_ms: Optional[int] = None
+    alignment_ms: Optional[int] = None
+    localization_attempted: bool = False
 
     @property
     def outcome(self):
@@ -102,6 +108,16 @@ def parse_run(text):
                 run.lanes.append(lane)
             elif kind == "MARKER":
                 run.marker = coordinates(values, 2)
+            elif kind == "FRAME" and values == ["odometry"]:
+                run.localization_attempted = True
+            elif kind.startswith("["):
+                match = LOCALIZATION_EVENT.match(line.lstrip())
+                if match:
+                    run.localization_attempted = True
+                    if match[2] != "arena axis":
+                        time = elapsed_ms(match[1])
+                        if run.alignment_ms is None or time < run.alignment_ms:
+                            run.alignment_ms = time
             elif kind == "EXIT" and len(values) >= 2:
                 time = elapsed_ms(values[0])
                 run.exit_reason = " ".join(values[1:])

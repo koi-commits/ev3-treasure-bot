@@ -1,0 +1,24 @@
+stateDiagram-v2
+    direction TB
+    state "Localise on tape" as LOCALISE
+    state "SWEEP lane k/N" as SWEEP
+    state "LOST-SPIRAL" as LOST
+    state "ARM REFUSED" as REFUSED
+    [*] --> ARMING
+    ARMING --> REFUSED: failed preflight or sensor re-check
+    ARMING --> LOCALISE: fresh RIGHT press and release
+    LOCALISE --> SWEEP: walls measured
+    LOCALISE --> CAPTURE: early touch, park until mapped
+    SWEEP --> RECOVER: blocked lane
+    RECOVER --> SWEEP: re-anchor, skip or resume
+    SWEEP --> CAPTURE: debounced touch
+    CAPTURE --> LOCALISE: survey still needed
+    CAPTURE --> SWEEP: park and find red
+    CAPTURE --> PUSHING: tyre seated or retrieved
+    PUSHING --> DELIVERING: final approach
+    PUSHING --> LOST: contact lost
+    DELIVERING --> LOST: loss or miss
+    LOST --> RECOVER: spiral and reseat
+    RECOVER --> PUSHING: tyre recovered
+    DELIVERING --> DONE: release and result
+    SWEEP --> DONE: search exhausted

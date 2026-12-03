@@ -10,11 +10,12 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from unittest.mock import patch
 
 TOOLS = Path(__file__).resolve().parents[1] / "tools"
 sys.path.insert(0, str(TOOLS))
 
-from run_log import coverage_percent, read_run  # noqa: E402
+from run_log import coverage_percent, parse_run, read_run  # noqa: E402
 
 
 def run_tool(script, *args):
@@ -84,6 +85,51 @@ class TestRunLog(unittest.TestCase):
 
 @unittest.skipUnless(importlib.util.find_spec("matplotlib"), "plot tests require matplotlib")
 class TestPlotRun(unittest.TestCase):
+    def test_buffered_poses_before_first_success_use_a_separate_grey_path(self):
+        from matplotlib.collections import LineCollection
+        from matplotlib.figure import Figure
+        from plot_run import BEFORE_LOCALISATION, plot_run
+
+        run = parse_run(
+            "[  100] arena axis 0 W1 at 0\nARENA 0 0 500 500\n"
+            "POSE 200 -100 95 0\nPOSE 0 -300 95 0\n"
+            "[  300] localized: bounds [[0, 500], [0, 500]] dims [500, 500]\n"
+            "POSE 300 100 95 0\n"
+            "[  350] line square: re-anchored in a fresh frame\n"
+            "POSE 400 200 95 0\nARENA 0 0 550 500\nEXIT 450 done\n"
+        )
+        with patch.object(Figure, "savefig", autospec=True) as save:
+            plot_run(run, "unused.png")
+        aligned, before, _time_scale = save.call_args.args[0].axes
+        grey, = before.lines
+        self.assertEqual(grey.get_label(), BEFORE_LOCALISATION)
+        self.assertEqual(grey.get_linestyle(), "--")
+        self.assertEqual(grey.get_color(), "#aeb5bf")
+        self.assertEqual(list(grey.get_xdata()), [-300, -100])
+        self.assertEqual(len(before.patches), 0)
+        self.assertEqual(len(before.images), 0)
+        self.assertGreater(aligned.get_xlim()[0], -100)
+        path, = [item for item in aligned.collections if isinstance(item, LineCollection)]
+        self.assertEqual(path.get_segments()[0].tolist(), [[100, 95], [200, 95]])
+        self.assertEqual(len(path.get_segments()), 1)
+
+    def test_failed_survey_does_not_draw_a_provisional_arena(self):
+        from matplotlib.figure import Figure
+        from plot_run import BEFORE_LOCALISATION, plot_run
+
+        for marker in ("[   50] arena axis 0 W1 at 0", "FRAME odometry"):
+            with self.subTest(marker=marker):
+                run = parse_run(
+                    f"ARENA 0 0 500 500\n{marker}\nPOSE 0 -100 95 0\n"
+                    "POSE 100 -90 95 0\nEXIT 150 FAIL localize\n"
+                )
+                with patch.object(Figure, "savefig", autospec=True) as save:
+                    plot_run(run, "unused.png")
+                axis, = save.call_args.args[0].axes
+                self.assertEqual(axis.lines[0].get_label(), BEFORE_LOCALISATION)
+                self.assertEqual(len(axis.patches), 0)
+                self.assertEqual(len(axis.images), 0)
+
     def test_sample_and_partial_logs_render(self):
         with tempfile.TemporaryDirectory() as folder:
             folder = Path(folder)
