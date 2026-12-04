@@ -5,7 +5,7 @@ from common import aread, wait_for_button, wait_for_motion
 from hardware import drive, ev3, touch
 from pybricks.tools import StopWatch, run_task, wait
 
-SECTIONS = "ab"  # Use "cde" for the separately armed motion tests.
+SECTIONS = "bc"  # lab-final: static offsets and a separately armed 1 m push.
 POLL_MS = 10
 
 

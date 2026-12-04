@@ -1,16 +1,16 @@
-# 下次上机和老师测试配置
+# 最后一节课配置
 
-以下是 PR #13 的**受监护候选配置**。先完成[下次上机清单](lab-next-checklist.md)。目前只有配对仿真结果，整场真机尚未验收。推板基准 1,050 场为 40 次严格送达、124 次轮胎出界、0 次双轮越界。若实机 full 两轮未通过，仅展示已单独通过的步骤。
+**上课用 `lab-final` 上由标签 `lab-final-classroom` 指向的冻结提交。** 执行 `git rev-parse "lab-final-classroom^{commit}"` 核对完整哈希，PR #13 顶部列出同一提交。先按[最后一节课清单](lab-final-checklist.md)准备。两套配置都运行整场。
 
-## 写入本地部署配置
+## 开课配置
 
-以下值供已复核的 1100 × 730 mm 场地和 EV3 底盘。保留 [config.py 的 12-03 双侧 SIGNATURES](../src/config.py) 原值。若新挡板改变车轴到推板前缘或就位轮心的距离，先用实际测量值替换 `PLOW_FRONT_MM` 和 `OBJ_LEAD_MM`。150/120 mm 是上一套推板的确切值，无法预先给出新推板的实测尺寸。测不到新尺寸就暂停运动验收。
+`lab-final` 的 [src/config.py](../src/config.py) 已设好。推板装妥后只用现场尺量值更新两个几何参数。150 mm 和 120 mm 是旧推板实测值，供换回旧推板时核对。
 
 ```python
 LAB_PROFILE = "lab1203"
 SEARCH_STRATEGY = "grid"
 HEADING_SOURCE = "odometry"
-MISSION_MODE = "full"  # 捕获验收那一轮临时改为 "capture"
+MISSION_MODE = "full"
 ARENA_INTERIOR_W_MM = 1100
 ARENA_INTERIOR_H_MM = 730
 ARENA_DIAG_MM = 1452
@@ -53,16 +53,25 @@ TURN_BIAS_DEG = 0.0
 TURN_BIAS_DIR = "ccw"
 ```
 
-`LAB_PROFILE` 生效后，`SENSE_MODE="rgb"`、`TURN_RATE=90`、`TURN_ACCEL=200`、`GRID_PASSES=4`、`GRID_REPLAN_BLOCKED_LANES=True`。检查启动日志中的实际值。若色感被重新安装、换口，或实际读数与 12-03 标定不符，按现有标定流程重测两侧及硬件版本。端口、电机方向或轮径出现差异时先跑相应诊断。
+`LAB_PROFILE` 生效后，`SENSE_MODE="rgb"`、`TURN_RATE=90`、`TURN_ACCEL=200`、`GRID_PASSES=4`、`GRID_REPLAN_BLOCKED_LANES=True`。双侧签名使用冻结提交中 `SIGNATURES` 和 `RIGHT_SIGNATURES` 的 12-03 标定。课上只根据两点探针决定是否开启 `FINISH_ROBUST`，其余开关按表执行。
 
-| 开关 | 候选值 | 理由 |
+## 保守回退配置
+
+**整场出现一次越界就切换到回退配置。** 车轮或轮胎越过白带外缘时，先按 CENTER 停车并记录录像和日志，再用下表切换。回退复现 `875ecee` 的任务行为，继续使用 12-03 RGB 标定并明确设为 `full`。它关闭新增实验护栏，保留 `875ecee` 已有的红纸滑移护栏。回退后再发生越界，停止整场，保留证据。
+
+| 设置 | 开课 | 回退 |
 |---|---|---|
-| `FINISH_ROBUST` | 关 | 做关/开静态对照。候选整场仿真使用关，实机白字混色效果尚待确认。 |
-| `SQUARE_CLEAR_SINGLE_GUARD` | 开 | 持续单侧见线时限制清线逆行，阻止 0.90 centre 23 的已知越界。先在监护下验证。 |
-| `GRID_LANE_SHIFT_GUARD` | 开 | 横移被白带截短时停车，阻止 corner 44 的已知越界。先在监护下验证。 |
-| `SQUARE_SLIDE_GUARD` | 开 | 在红纸旁滑移时保留两侧白带和无进展检查。 |
-| `CARRY_CONFIRM_STRAIGHT` | 关 | 开关未改善严格送达，历史对照出现过额外轮胎出界。 |
-| `TURN_BIAS_DEG` / `TURN_BIAS_DIR` | `0.0` / `"ccw"` | 12-03 在 90°/s 的实机补偿结果不足以支持开启。 |
-| 两个内场试验 | 均关 | 不用于老师测试，保留与实机验收清单一致的配置。 |
+| `LAB_PROFILE` / `SEARCH_STRATEGY` / `MISSION_MODE` | `"lab1203"` / `"grid"` / `"full"` | `"lab1203"` / `"grid"` / `"full"` |
+| `FINISH_ROBUST` | 默认 `False`，仅两点对照支持时开 | `False` |
+| `SQUARE_CLEAR_SINGLE_GUARD` | `True` | `False` |
+| `GRID_LANE_SHIFT_GUARD` | `True` | `False` |
+| `SQUARE_SLIDE_GUARD` | `True` | `True` |
+| `CARRY_CONFIRM_STRAIGHT` | `False` | `False` |
+| `GRID_INTERIOR_TYRE_TURN_GUARD` | `False` | `False` |
+| `GRID_INTERIOR_FINAL_STANDOFF` | `False` | `False` |
+| `TURN_BIAS_DEG` / `TURN_BIAS_DIR` | `0.0` / `"ccw"` | `1.35` / `"cw"` |
+| 派生的 `GRID_TURN_BIAS_COMPENSATION_DEG` | `0.0` | `1.35` |
+| `COLOR_CONFIRMED` / 两侧 RGB 门限 | `True` / `72.8`、`197.8` | `True` / `72.8`、`197.8` |
+| `RGB_CAL_REV` / `RIGHT_RGB_CAL_REV` / `HARDWARE_REV` | 均为 `"v3-2026-11-17"` | 均为 `"v3-2026-11-17"` |
 
-老师来前核对本地部署所用 commit、实测几何和最后一次已通过的启动日志。若任一护栏试验未通过，停车复核定位或安装，避免关掉护栏继续整场。老师测试用 `full` 的前提是同一套配置完成清单里的两轮受监护整场，并且侧臂触发后能够真正入兜。
+在 `lab-final` 的同一份 `config.py` 改表中的差异即可。保留原双侧签名、场地值和当前所装推板的两个尺量值。切换后重新上传并由同伴核对表格，现场无需检出 `875ecee` 或替换代码。1.35° 是为了复现旧版本而恢复的设置，12-03 在 90°/s 的实机结果没有验证该补偿。
