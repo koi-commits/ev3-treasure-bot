@@ -63,6 +63,18 @@ class DriftRegressionTests(unittest.TestCase):
                 if bias:
                     self.assertEqual(run["result"], "ABORT ('localize: boundary during red-paper slide',)")
 
+    def test_square_clear_stops_when_the_side_spot_stays_on_tape(self):
+        # 12-03: under-reading odometry associates the right spot with the
+        # wrong wall. A continuous reverse on the sideline reaches the corner.
+        for lab_rgb in (False, True):
+            with self.subTest(lab_rgb=lab_rgb):
+                opts = {"SQUARE_CLEAR_SINGLE_GUARD": True}
+                run = R.run_one((23, "centre", opts, None, 0.01, 0.90, "lab", "wall",
+                                 None, True, None, False, lab_rgb))
+                self.assertFalse(run["robot_out"], run["robot_out_phase"])
+                self.assertEqual(run["result"],
+                                 "ABORT ('square: persistent single-spot boundary while reversing',)")
+
     def test_pinned_robot_exits_with_lab_plow(self):
         # Original handoff fixtures (including the historical near-edge case),
         # followed by the robot exits in the resized arena at 0.90 and held-out.

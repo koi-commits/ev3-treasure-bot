@@ -96,6 +96,27 @@ class LabMeasurementsTests(unittest.TestCase):
         ctx.now = lambda: 801
         self.assertFalse(grace(False, False))
 
+    def test_lab_rgb_tape_floor_and_outside_at_measured_thresholds(self):
+        cfg = harness.fresh_config()
+        from sensing import Sensing
+
+        class Spot:
+            def __init__(self, sim, which):
+                self.sim, self.which = sim, which
+
+            async def rgb(self):
+                return self.sim.read_sensor("rgb", self.which)
+
+        for enabled in (False, True):
+            sim = Sim(noise=0, sensor_offset=0, sensor_lat=0, right_sensor=(0, 0),
+                      lab_rgb=enabled)
+            sense = Sensing(Spot(sim, 0), "rgb", Spot(sim, 1))
+            for x, expected in ((10, False), (-20, enabled), (-50, enabled)):
+                sim.x = x
+                sample = asyncio.run(sense.read())
+                self.assertEqual((sample.white, sample.right.white), (expected, expected))
+            self.assertEqual(sense.rgb_thr, cfg.RGB_EDGE_BRIGHT)
+
     def test_sim_reflection_ranges(self):
         sim = Sim(start=(500, 350, 0), noise=0)
         self.assertEqual([sim.read_sensor("reflection", i) for i in (0, 1)], [3.3, 4.3])

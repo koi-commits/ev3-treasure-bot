@@ -102,6 +102,15 @@ RIGHT_REFLECTION = (4.3, 78.5)
 LAB_TURN_BIAS_DEG = 1.35  # Positive in DriveBase coordinates (clockwise).
 
 
+# 12-03 calibrated RGB endpoints. White ink and outside wood use the tape
+# endpoint as a proxy until separate samples from those surfaces are available.
+LAB_RGB = {
+    "floor": ((1.6, 3.0, 8.4), (7.1, 22.4, 4.2)),
+    "white": ((129.2, 144.4, 151.5), (425.9, 507.3, 237.4)),
+    "finish": ((108.0, 7.5, 9.0), (127.4, 40.0, 11.4)),
+}
+
+
 def effective_turn_axle(rate):
     fraction = max(0.0, min(1.0, (abs(rate) - 90.0) / 50.0))
     return 103.7 - fraction * 8.0
@@ -164,9 +173,10 @@ class Sim:
                  legacy_objects=False, sensor_lat=None, battery_mv=7480,
                  battery_events=(), gyro_drift_dpm=1.0, gyro_noise=0.5,
                  touch_eps=1.0, odo_angle_noise=0.08, right_sensor=None, turn_slip_sd=0.0,
-                 carry_walk_deg=0.0, lab_turns=False, turn_bias=None, right_gain=True, lab_touch=False):
+                 carry_walk_deg=0.0, lab_turns=False, turn_bias=None, right_gain=True, lab_touch=False, lab_rgb=False):
         self.W, self.H, self.band = W, H, band
-        self.outside = FLOOR if outside == "floor" else WHITE
+        self.lab_rgb = lab_rgb
+        self.outside = FLOOR if outside == "floor" and not lab_rgb else WHITE
         self.x, self.y, self.th = start
         # 左光斑（巡线用）：前向 sensor_offset、横向 sensor_lat（mm，正 = 车左侧）
         self.sensor_offset = float(_cfg.SENSOR_OFFSET_MM if sensor_offset is None else sensor_offset)
@@ -309,8 +319,16 @@ class Sim:
         for dx, dy in pts:
             s = self.surface_at(sx + dx, sy + dy)
             refl += s["refl"]
+            channels = s["rgb"]
+            if self.lab_rgb:
+                if s is FLOOR:
+                    channels = LAB_RGB["floor"][which]
+                elif s is WHITE:
+                    channels = LAB_RGB["white"][which]
+                elif s is PRINTED_RED_MARK or s is RED_MARK:
+                    channels = LAB_RGB["finish"][which]
             for i in range(3):
-                rgb[i] += s["rgb"][i]
+                rgb[i] += channels[i]
         n = len(pts)
         refl /= n
         if which == 1 and self.right_gain:

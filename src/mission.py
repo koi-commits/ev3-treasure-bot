@@ -3057,9 +3057,21 @@ async def spots_clear(max_back=200.0):
     200 mm reverse is how the robot left the arena at odometry scale 0.90."""
     d0 = drive.distance()
     clean = 0
+    single_since = None
     while abs(drive.distance() - d0) < max_back:
         s = await tick()
         clean = 0 if is_boundary(s) else clean + 1
+        if config.SQUARE_CLEAR_SINGLE_GUARD:
+            single = sum(is_boundary_left(spot) for _, spot in sensor_samples(s)) == 1
+            if single:
+                d = abs(drive.distance() - d0)
+                if single_since is None:
+                    single_since = d
+                if d - single_since >= 30.0:
+                    drive.brake()
+                    raise Abort("square: persistent single-spot boundary while reversing")
+            else:
+                single_since = None
         if clean >= 2:
             break
         if (not retreat_from_wall(s) or not grid_reverse_ok(config.GRID_LOOKAHEAD_MM)

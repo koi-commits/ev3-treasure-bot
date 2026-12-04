@@ -118,6 +118,7 @@ def run_one(args, arena=LAB_ARENA, lab_calibration=True):
     ablation = args[8] if len(args) > 8 else None
     use_profile = len(args) > 9 and args[9]
     demo_delay = args[10] if len(args) > 10 else None
+    lab_rgb = len(args) > 12 and args[12]
     import evaluate as E
     from diagnostics_v3 import Diagnostics
     from harness import press_right, run_script
@@ -140,7 +141,8 @@ def run_one(args, arena=LAB_ARENA, lab_calibration=True):
         geom = lab_geom()
         lab = dict(LAB_GEOMETRY)
     s = Sim(W=width, H=height, start=start, seed=seed, buttons=press_right(), markers=[mk],
-            objects=[tyre], max_ms=910000, geom=geom, lab_touch=len(args) > 11 and args[11], **odo)
+            objects=[tyre], max_ms=910000, geom=geom, lab_touch=len(args) > 11 and args[11],
+            lab_rgb=lab_rgb, **odo)
     if demo_delay is not None:
         s.demo_frame_cost_ms = demo_delay
     diag = Diagnostics(s)
@@ -179,6 +181,9 @@ def run_one(args, arena=LAB_ARENA, lab_calibration=True):
                  AXLE_TRACK_MM=104.0, GRID_TURN_RETREAT_MM=240.0, GRID_BLIND_RETREAT_MM=float("inf"))
     c.update(E.SIM_GEOM, ARENA_INTERIOR_W_MM=width, ARENA_INTERIOR_H_MM=height)
     c.update(lab)
+    if lab_rgb:
+        c.update(SIGNATURES=_cfg.SIGNATURES, RIGHT_SIGNATURES=_cfg.RIGHT_SIGNATURES,
+                 RGB_EDGE_BRIGHT=_cfg.RGB_EDGE_BRIGHT, RIGHT_RGB_EDGE_BRIGHT=_cfg.RIGHT_RGB_EDGE_BRIGHT)
     c.update(overrides)
     out, s = run_script("mission", s, seed=seed, allow_timeout=True, **c)
     o = s.objects[0]
@@ -381,6 +386,7 @@ def main():
     ap.add_argument("--logs")
     ap.add_argument("--demo-delay-ms", type=int, choices=(0, 30),
                     help="record presentation metrics and model screen I/O time at stops")
+    ap.add_argument("--lab-rgb", action="store_true", help="12-03 per-spot RGB surfaces + calibration")
     ap.add_argument("--lab-touch", action="store_true", help="12-03 plow contact model")
     ap.add_argument("--jobs", type=int, default=os.cpu_count() or 1)
     ap.add_argument("--placements", default=",".join(PLACEMENTS))
@@ -407,7 +413,7 @@ def main():
         os.makedirs(a.logs, exist_ok=True)
     places = a.placements.split(",")
     ablation = "" if a.ablation == "baseline" else a.ablation
-    jobs = [(s, p, ov, a.logs, a.slip, a.odo_scale, a.geom, a.paper, ablation, True, a.demo_delay_ms, a.lab_touch) for p in places
+    jobs = [(s, p, ov, a.logs, a.slip, a.odo_scale, a.geom, a.paper, ablation, True, a.demo_delay_ms, a.lab_touch, a.lab_rgb) for p in places
             for s in range(a.offset, a.offset + a.seeds)]
     if a.jobs > 1:
         with Pool(a.jobs) as pool:
