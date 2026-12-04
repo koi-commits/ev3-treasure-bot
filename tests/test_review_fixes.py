@@ -186,7 +186,7 @@ class FailedTurnTests(unittest.TestCase):
                  TURN_RATE=90, TURN_ACCEL=200, GRID_TURN_BIAS_COMPENSATION_DEG=0.0,
                  GRID_ROT_OVERHANG_MM=10.0, GRID_ROT_OVERHANG_KNOWN_MM=80.0,
                  GRID_TURN_RETREAT_MM=120.0, GRID_BLIND_RETREAT_MM=160.0,
-                 GRID_FORWARD_TURN_CLEARANCE=False, TOUCH_DEBOUNCE_N=3, AXLE_TRACK_MM=104)
+                 GRID_FORWARD_TURN_CLEARANCE=False, GRID_INTERIOR_TYRE_TURN_GUARD=False, TOUCH_DEBOUNCE_N=3, AXLE_TRACK_MM=104)
         drive = NS(done=lambda: done, stalled=lambda: stalled, distance=lambda: 0,
                    brake=lambda: events.append("brake"), settings=lambda **kw: None,
                    turn=lambda d, wait: events.append(("turn", d)))
