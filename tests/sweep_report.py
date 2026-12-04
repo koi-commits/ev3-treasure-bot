@@ -52,6 +52,24 @@ CARRY_WALK = 0.5                         # heading random walk while pushing the
 TURN_SLIP = 0.01                         # random slip per in-place turn (sd, fraction of the turn)
 
 
+# CLI defaults for new full-mission sweeps. Low-level Sim fixtures keep
+# explicit legacy behaviour so archived regressions remain replayable.
+SIM_MODELS = {
+    "lab1203": dict(lab_rgb=True, lab_touch=True, turn_model="lab1203",
+                    touch_half_mm=25, touch_slip_prob=0.0,
+                    touch_release_prob=0.0, touch_oblique=True),
+    "legacy": dict(lab_rgb=False, lab_touch=False, turn_model="legacy",
+                   touch_half_mm=20, touch_slip_prob=0.5,
+                   touch_release_prob=1.0, touch_oblique=False),
+}
+
+
+def model_options(name, **overrides):
+    options = dict(SIM_MODELS[name])
+    options.update((key, value) for key, value in overrides.items() if value is not None)
+    return options
+
+
 def _tyre(rng, placement, width, height):
     if placement == "centre":
         return rng.uniform(150, width - 150), rng.uniform(150, height - 150)
@@ -118,10 +136,12 @@ def run_one(args, arena=LAB_ARENA, lab_calibration=True):
     ablation = args[8] if len(args) > 8 else None
     use_profile = len(args) > 9 and args[9]
     demo_delay = args[10] if len(args) > 10 else None
+    lab_rgb = len(args) > 12 and args[12]
+    sim_options = args[13] if len(args) > 13 else {}
     import evaluate as E
     from diagnostics_v3 import Diagnostics
     from harness import press_right, run_script
-    from sim import LAB_TURN_BIAS_DEG, PRINTED_RED_MARK, Sim
+    from sim import LAB1203_RGB_CALIBRATION, LAB_TURN_BIAS_DEG, PRINTED_RED_MARK, Sim
     start, tyre, mk, odo = scenario(seed, placement, arena, paper)
     odo.update(turn_slip_sd=slip, lab_turns=lab_calibration)
     if ablation is not None:
@@ -140,7 +160,8 @@ def run_one(args, arena=LAB_ARENA, lab_calibration=True):
         geom = lab_geom()
         lab = dict(LAB_GEOMETRY)
     s = Sim(W=width, H=height, start=start, seed=seed, buttons=press_right(), markers=[mk],
-            objects=[tyre], max_ms=910000, geom=geom, **odo)
+            objects=[tyre], max_ms=910000, geom=geom, lab_touch=len(args) > 11 and args[11],
+            lab_rgb=lab_rgb, **odo, **sim_options)
     if demo_delay is not None:
         s.demo_frame_cost_ms = demo_delay
     diag = Diagnostics(s)
@@ -179,6 +200,8 @@ def run_one(args, arena=LAB_ARENA, lab_calibration=True):
                  AXLE_TRACK_MM=104.0, GRID_TURN_RETREAT_MM=240.0, GRID_BLIND_RETREAT_MM=float("inf"))
     c.update(E.SIM_GEOM, ARENA_INTERIOR_W_MM=width, ARENA_INTERIOR_H_MM=height)
     c.update(lab)
+    if lab_rgb:
+        c.update(LAB1203_RGB_CALIBRATION)
     c.update(overrides)
     out, s = run_script("mission", s, seed=seed, allow_timeout=True, **c)
     o = s.objects[0]
@@ -381,6 +404,17 @@ def main():
     ap.add_argument("--logs")
     ap.add_argument("--demo-delay-ms", type=int, choices=(0, 30),
                     help="record presentation metrics and model screen I/O time at stops")
+    ap.add_argument("--sim-model", choices=SIM_MODELS,
+                    help="sensor, contact and physical turn profile (default: lab1203; ablations: legacy)")
+    ap.add_argument("--lab-rgb", action=argparse.BooleanOptionalAction, help="use 12-03 RGB surfaces")
+    ap.add_argument("--lab-touch", action=argparse.BooleanOptionalAction, help="use the plow contact model")
+    ap.add_argument("--turn-model", choices=("lab1203", "legacy"),
+                    help="override physical per-run CCW bias or historical fixed CW bias")
+    ap.add_argument("--touch-half-mm", type=float, choices=(10, 20, 25, 40, 60))
+    ap.add_argument("--touch-slip", type=float, choices=(0.5, 0.1, 0.0))
+    ap.add_argument("--touch-release", type=float, choices=(1.0, 0.5, 0.0))
+    ap.add_argument("--touch-oblique", action=argparse.BooleanOptionalAction,
+                    help="allow an arm-switch signal on a glancing hit")
     ap.add_argument("--jobs", type=int, default=os.cpu_count() or 1)
     ap.add_argument("--placements", default=",".join(PLACEMENTS))
     ap.add_argument("--odo-scale", type=float, default=None,
@@ -406,7 +440,15 @@ def main():
         os.makedirs(a.logs, exist_ok=True)
     places = a.placements.split(",")
     ablation = "" if a.ablation == "baseline" else a.ablation
-    jobs = [(s, p, ov, a.logs, a.slip, a.odo_scale, a.geom, a.paper, ablation, True, a.demo_delay_ms) for p in places
+    model = a.sim_model or ("legacy" if ablation is not None else "lab1203")
+    sim_options = model_options(model, lab_touch=a.lab_touch, lab_rgb=a.lab_rgb,
+                                turn_model=a.turn_model, touch_half_mm=a.touch_half_mm,
+                                touch_slip_prob=a.touch_slip, touch_release_prob=a.touch_release,
+                                touch_oblique=a.touch_oblique)
+    lab_touch = sim_options.pop("lab_touch")
+    lab_rgb = sim_options.pop("lab_rgb")
+    jobs = [(s, p, ov, a.logs, a.slip, a.odo_scale, a.geom, a.paper, ablation, True,
+             a.demo_delay_ms, lab_touch, lab_rgb, sim_options) for p in places
             for s in range(a.offset, a.offset + a.seeds)]
     if a.jobs > 1:
         with Pool(a.jobs) as pool:

@@ -99,7 +99,31 @@ RED_MARK = {"refl": 22.6, "rgb": (20, 7, 6)}       # Synthetic, above the floor/
 PRINTED_RED_MARK = dict(RED_MARK, white_one=True)
 BLUE_MARK = {"refl": 12.0, "rgb": (5, 8, 16)}
 RIGHT_REFLECTION = (4.3, 78.5)
-LAB_TURN_BIAS_DEG = 1.35  # Positive in DriveBase coordinates (clockwise).
+LAB_TURN_BIAS_DEG = 1.35  # Historical 12-01 fixture, clockwise.
+LAB1203_TURN_BIAS_MAX_DEG = 0.75  # 12-03 sensitivity model, counterclockwise.
+
+
+# 12-03 calibrated RGB endpoints. White ink and outside wood use the tape
+# endpoint as a proxy until separate samples from those surfaces are available.
+LAB1203_LEFT_SIGNATURES = {
+    "floor": {"mean": (1.6, 3.0, 8.4, 4.3, 12.1, 23.0), "tol": (2.8, 2.1, 2.5, 2.3, 17.9, 10.6)},
+    "white": {"mean": (129.2, 144.4, 151.5, 141.7, 30.4, 34.0), "tol": (2.2, 3.0, 2.5, 2.3, 4.0, 4.0)},
+    "finish": {"mean": (108.0, 7.5, 9.0, 41.5, 86.8, 6.0), "tol": (6.9, 2.2, 2.0, 2.9, 4.0, 4.0)},
+}
+LAB1203_RIGHT_SIGNATURES = {
+    "floor": {"mean": (7.1, 22.4, 4.2, 11.3, 21.0, 66.6), "tol": (3.1, 2.4, 2.8, 2.2, 6.0, 9.3)},
+    "white": {"mean": (425.9, 507.3, 237.4, 390.2, 36.4, 43.3), "tol": (12.4, 12.7, 4.7, 9.7, 4.0, 4.0)},
+    "finish": {"mean": (127.4, 40.0, 11.4, 59.6, 71.2, 22.4), "tol": (37.0, 5.2, 2.8, 14.5, 4.0, 4.0)},
+}
+
+LAB1203_RGB_CALIBRATION = dict(
+    SIGNATURES=LAB1203_LEFT_SIGNATURES, RIGHT_SIGNATURES=LAB1203_RIGHT_SIGNATURES,
+    RGB_EDGE_BRIGHT=72.8, RIGHT_RGB_EDGE_BRIGHT=197.8,
+)
+LAB_RGB = {
+    name: (LAB1203_LEFT_SIGNATURES[name]["mean"][:3], LAB1203_RIGHT_SIGNATURES[name]["mean"][:3])
+    for name in ("floor", "white", "finish")
+}
 
 
 def effective_turn_axle(rate):
@@ -164,9 +188,12 @@ class Sim:
                  legacy_objects=False, sensor_lat=None, battery_mv=7480,
                  battery_events=(), gyro_drift_dpm=1.0, gyro_noise=0.5,
                  touch_eps=1.0, odo_angle_noise=0.08, right_sensor=None, turn_slip_sd=0.0,
-                 carry_walk_deg=0.0, lab_turns=False, turn_bias=None, right_gain=True):
+                 carry_walk_deg=0.0, lab_turns=False, turn_bias=None, right_gain=True, lab_touch=False, lab_rgb=False,
+                 turn_model="legacy", touch_half_mm=None, touch_slip_prob=0.5,
+                 touch_release_prob=1.0, touch_oblique=False):
         self.W, self.H, self.band = W, H, band
-        self.outside = FLOOR if outside == "floor" else WHITE
+        self.lab_rgb = lab_rgb
+        self.outside = FLOOR if outside == "floor" and not lab_rgb else WHITE
         self.x, self.y, self.th = start
         # 左光斑（巡线用）：前向 sensor_offset、横向 sensor_lat（mm，正 = 车左侧）
         self.sensor_offset = float(_cfg.SENSOR_OFFSET_MM if sensor_offset is None else sensor_offset)
@@ -179,6 +206,13 @@ class Sim:
         self.noise = noise
         self.markers = list(markers)        # (x0, y0, x1, y1, surface)
         # 物体：{"x","y","r","load"(推动时两电机合计负载 mNm), 可选 "immovable"}
+        self.lab_touch = lab_touch
+        self._touch_rng = _Random(seed + 1203) if lab_touch else None
+        self._release_rng = _Random(seed + 2412) if lab_touch and 0 < touch_release_prob < 1 else None
+        self.touch_half_mm = 20 if touch_half_mm is None else touch_half_mm
+        self.touch_slip_prob = touch_slip_prob
+        self.touch_release_prob = touch_release_prob
+        self.touch_oblique = touch_oblique
         self.objects = [dict(o) for o in objects]
         for o in self.objects:
             o.setdefault("out", False)
@@ -244,6 +278,9 @@ class Sim:
         self.turn_slip_sd = turn_slip_sd
         self.turn_slip = 0.0
         self.lab_turns = lab_turns
+        if turn_bias is None and lab_turns and turn_model == "lab1203":
+            # Draw a fixed bias for the run without shifting its slip/colour streams.
+            turn_bias = -_Random(seed + 120300).uniform(0, LAB1203_TURN_BIAS_MAX_DEG)
         self.turn_bias = (LAB_TURN_BIAS_DEG if lab_turns else 0.0) if turn_bias is None else turn_bias
         self.right_gain = right_gain
         self.inplace_accel = turn_accel
@@ -307,8 +344,16 @@ class Sim:
         for dx, dy in pts:
             s = self.surface_at(sx + dx, sy + dy)
             refl += s["refl"]
+            channels = s["rgb"]
+            if self.lab_rgb:
+                if s is FLOOR:
+                    channels = LAB_RGB["floor"][which]
+                elif s is WHITE:
+                    channels = LAB_RGB["white"][which]
+                elif s is PRINTED_RED_MARK or s is RED_MARK:
+                    channels = LAB_RGB["finish"][which]
             for i in range(3):
-                rgb[i] += s["rgb"][i]
+                rgb[i] += channels[i]
         n = len(pts)
         refl /= n
         if which == 1 and self.right_gain:
@@ -364,7 +409,7 @@ class Sim:
         if self.lab_turns:
             slip += 103.7 / effective_turn_axle(rate) - 1.0
         if self.turn_bias and abs(deg) >= abs(self.turn_bias):
-            # Spread the measured clockwise bias over the encoder span so
+            # Spread the systematic bias over the encoder span so
             # interrupted turns accumulate the fraction actually driven.
             slip += self.turn_bias * self.ts / deg
         self.turn_slip = slip
@@ -439,6 +484,53 @@ class Sim:
     def reset_gyro(self, angle=0.0):
         self.gyro_deg = float(angle)
 
+    def _lab_contact(self, o, pushed, dt_ms, x0, y0):
+        """One physical encounter, independent of the electrical switch state."""
+        g = self.g
+        c, s = math.cos(self.th), math.sin(self.th)
+        dx, dy = o["x"] - self.x, o["y"] - self.y
+        f, lat = dx * c + dy * s, -dx * s + dy * c
+        seat = g["cb"] + g["bumper_x"] + o["r"]
+        if (f < seat - 25 or f > g["cb"] + g["wall_far"] + o["r"] + 5
+                or abs(lat) > g["v_tip_y"] + o["r"] + 5):
+            o.pop("contact", None)
+            return
+        contact = o.get("contact")
+        if contact is None:
+            if not pushed and abs(f - seat) > 12:
+                return
+            # Bearing at first impact. A glancing hit may still push the tyre.
+            contact = dict(oblique=abs(lat) >= f * math.tan(math.radians(30)) - 0.01,
+                           straight=0, turning=0, slipped=False,
+                           releases=(self.touch_release_prob == 1 or
+                                     (self._release_rng is not None and self._release_rng.random()
+                                      < self.touch_release_prob)))
+            o["contact"] = contact
+        if self.touch_oblique and pushed and "oblique_until" not in contact:
+            before_x, before_y = x0 - self.x, y0 - self.y
+            before_f = before_x * c + before_y * s
+            before_lat = -before_x * s + before_y * c
+            # Model an arm-actuated contact at a 30-degree approach. Hold
+            # the signal for several sensor ticks, without seating the tyre.
+            if before_f > 0 and 28 <= math.degrees(math.atan2(abs(before_lat), before_f)) <= 35:
+                contact["oblique_until"] = self.t + 200
+        if contact["slipped"]:
+            return
+        if abs(self.cmd_w) > 12 or (self.man is not None and self.man["kind"] == "a"):
+            previous = contact["turning"]
+            contact["turning"] += dt_ms
+            if previous < 470 <= contact["turning"] and self._touch_rng.random() < self.touch_slip_prob:
+                # Approximate escape around the outside arm on a sustained turn.
+                side = 1 if self.w > 0 else -1
+                offset = side * (g["v_tip_y"] + o["r"] + 1) - lat
+                o["x"] -= s * offset
+                o["y"] += c * offset
+                contact["slipped"] = True
+        else:
+            contact["turning"] = 0
+            if self.v > 0 and abs(lat) < self.touch_half_mm and (pushed or abs(f - seat) < 1):
+                contact["straight"] += dt_ms
+
     def _touch_update(self):
         """触碰挡板是否被物体压住（挡板 = 车体坐标 x = cb+38、|y| <= 25 的窄条，装在漏斗窄端）。
 
@@ -466,7 +558,22 @@ class Sim:
             seat = g["cb"] + g["bumper_x"] + o["r"]   # 顶到挡板时的中心位置
             lo = seat - 12.0 - self.touch_eps
             hi = seat + 20.0 + self.touch_eps
-            if lo <= f <= hi and abs(l) <= g["bumper_half"] + o["r"] - 6.0:
+            at_seat = lo <= f <= hi
+            if self.lab_touch:
+                contact = o.get("contact", {})
+                if contact.get("slipped"):
+                    continue
+                if contact.get("oblique_until", -1) > self.t:
+                    self.touch_pressed = True
+                    return
+                if abs(l) >= self.touch_half_mm or contact.get("oblique"):
+                    continue
+                age = contact.get("straight", 0)
+                if contact.get("releases", False) and (420 <= age < 480 or age >= 1010):
+                    continue
+            elif abs(l) > g["bumper_half"] + o["r"] - 6.0:
+                continue
+            if at_seat:
                 self.touch_pressed = True
                 return
 
@@ -678,6 +785,8 @@ class Sim:
                 if not hit:
                     break
             moved = _hypot(o["x"] - x0, o["y"] - y0)
+            if self.lab_touch and self.g.get("v3"):
+                self._lab_contact(o, moved > 0.02, dt_ms, x0, y0)
             if moved > 0.02:
                 o["pushed_ms"] += dt_ms
                 o.setdefault("first_push_t", self.t)
