@@ -1,0 +1,125 @@
+cohort,seed,tyre_start,paper_wall,paper_along,stage,phase,sim_ms,carrying,captured,touch,first_capture_ms,cmd_speed,cmd_turn_rate,maneuver,axle_x,axle_y,true_heading_ccw_deg,tyre_x,tyre_y,tyre_forward_mm,tyre_left_mm,odo_x,odo_y,odo_heading_cw_deg,result
+0,1,near_edge,上,中段,无载搜索及重抓,lane,434343,False,False,False,198579,100.0,6.0,,94.4,209.5,468.7,-40.0,337.3,164.2,86.4,-284.1,743.8,-393.7,END object not found
+0,2,corner,下,中段,无载搜索及重抓,lane_change,137996,False,False,False,97494,0.0,0.0,turn,122.2,137.4,274.4,101.4,-40.2,175.5,-34.2,-840.3,66.4,-235.0,END object not found
+0,3,near_edge,右,中段,无载搜索及重抓,loc_drive,53898,False,False,False,,60.0,-0.2,,135.1,339.1,545.3,-40.0,256.6,182.0,66.0,-325.6,-344.6,-246.5,END object not found
+0,7,corner,上,中段,无载搜索及重抓,lane_change,288857,False,False,False,,83.03678268368117,0.1,,965.2,184.9,363.7,1140.2,113.2,169.9,-82.9,-308.2,15.6,-261.0,END object not found
+0,12,corner,右,中段,无载搜索及重抓,lane_change,519261,False,False,False,182623,0.0,0.0,turn,131.2,586.3,782.7,172.6,770.1,182.4,47.3,-103.5,541.9,-700.1,END object not found
+0,14,centre,下,中段,无载搜索及重抓,lane_change,216117,False,True,False,169663,0.0,0.0,turn,891.7,685.3,901.8,745.7,770.4,143.3,-89.5,156.2,300.8,-586.6,END object not found
+0,14,corner,上,端部,无载搜索及重抓,lane_change,343623,False,False,False,304293,0.0,0.0,turn,145.1,633.3,-537.7,-40.4,685.5,183.3,-59.5,-193.6,812.2,579.3,END marker not found
+0,14,near_edge,右,中段,无载搜索及重抓,lane_change,300276,False,False,False,,0.0,0.0,turn,73.6,461.0,376.7,-40.0,524.9,-90.5,93.8,-79.9,-452.4,-77.8,"ABORT ('lane change: boundary before reaching lateral offset',)"
+0,16,centre,左,中段,无载搜索及重抓,loc_drive,113123,False,False,False,22711,60.0,-0.2,,104.3,503.3,178.6,-42.2,529.4,147.0,-22.5,306.7,282.3,-38.4,END object not found
+0,16,near_edge,上,中段,无载搜索及重抓,loc_drive,66428,False,False,False,,60.0,0.2,,963.1,474.8,357.6,1140.1,501.9,175.7,34.5,-722.3,-397.6,-208.3,END object not found
+0,17,near_edge,下,中段,无载搜索及重抓,loc_drive,75270,False,False,False,,60.0,0.2,,143.3,222.6,900.7,-40.2,270.1,182.9,-49.8,-340.7,-282.8,-566.5,END object not found
+0,18,centre,上,中段,无载搜索及重抓,lane_change,279256,False,False,False,54652,0.0,0.0,turn,138.3,463.8,568.9,-40.2,413.5,180.6,-42.3,-193.9,-624.4,-279.5,"ABORT ('boundary/map disagreement',)"
+0,21,corner,左,中段,无载搜索及重抓,lane,193104,False,False,False,149611,100.0,3.4,,527.0,679.1,1087.8,487.8,770.1,-26.5,95.5,-160.5,-96.0,-793.5,END object not found
+0,25,near_edge,右,中段,无载搜索及重抓,lane_square,351401,False,False,False,125649,20.0,0.2,,141.6,458.7,-899.8,-40.0,391.8,181.9,66.3,-194.5,-661.1,1191.8,"ABORT ('lane change: boundary before reaching lateral offset',)"
+0,27,corner,下,中段,无载搜索及重抓,lane_change,148671,False,False,False,146793,100.0,0.0,,899.9,601.3,93.8,916.1,770.0,167.3,-27.3,141.0,-663.8,23.1,"ABORT ('boundary/map disagreement',)"
+0,32,corner,下,中段,无载搜索及重抓,lane_change,189540,False,False,False,,0.0,0.0,turn,953.1,103.4,373.9,1140.2,103.3,181.6,-45.0,56.2,192.8,-160.4,END object not found
+0,33,near_edge,上,中段,无载搜索及重抓,lane_change,113317,False,False,False,6532,-65.0,0.0,,45.6,484.3,95.7,-40.0,388.5,-86.8,94.8,567.2,-105.7,107.1,END object not found
+0,37,corner,右,端部,无载搜索及重抓,marker_probe,462392,False,True,False,295062,0.0,0.0,turn,893.2,634.7,451.6,867.0,770.4,136.3,22.5,15.7,280.6,-156.9,DELIVERY_UNCONFIRMED
+0,38,centre,上,中段,无载搜索及重抓,loc_drive,143736,False,False,False,32543,60.0,0.2,,870.8,109.3,270.3,894.0,-40.7,150.1,22.5,346.9,781.8,-8.9,"ABORT ('boundary/map disagreement',)"
+0,40,corner,下,端部,无载搜索及重抓,recover,206818,False,False,False,173741,0.0,0.0,turn,153.1,585.4,444.7,125.5,770.3,181.5,44.7,211.2,-88.1,-259.4,"ABORT ('boundary/map disagreement',)"
+0,47,corner,上,中段,无载搜索及重抓,recover,203773,False,False,False,173327,0.0,0.0,turn,958.4,167.0,718.5,1140.3,107.3,183.5,-54.7,324.7,195.5,-425.7,"ABORT ('lane change: boundary before reaching lateral offset',)"
+0,47,near_edge,上,中段,无载搜索及重抓,scan,158864,False,False,False,27967,100.0,5.1,,151.7,595.8,166.5,-40.2,582.0,183.4,58.2,759.3,206.8,-28.0,END object not found
+1,50,centre,右,中段,无载搜索及重抓,lane_change,197843,False,False,False,,0.0,0.0,turn,951.2,218.4,368.3,1140.2,176.5,181.0,-68.8,560.3,161.4,-28.5,END object not found
+1,55,corner,上,中段,无载搜索及重抓,lane_change,276827,False,False,False,71865,0.0,0.0,turn,229.8,146.0,-86.3,176.6,-40.1,182.3,-65.0,0.7,-96.8,94.4,"ABORT ('lane change: boundary before reaching lateral offset',)"
+1,59,centre,上,中段,无载搜索及重抓,lane_change,500522,False,False,False,76164,0.0,0.0,turn,366.2,149.7,-102.1,378.4,-40.3,183.2,51.7,-303.5,132.9,228.3,END object not found
+1,63,centre,右,中段,无载搜索及重抓,lane,422591,False,False,False,76551,100.0,-2.3,,855.9,655.3,-199.7,702.0,770.0,183.5,-56.3,-362.0,452.5,466.3,END object not found
+1,69,centre,左,中段,无载搜索及重抓,lane_change,241930,False,False,False,83617,0.0,0.0,turn,140.3,160.3,-181.8,-40.2,126.1,179.3,39.8,-326.3,282.8,263.8,END object not found
+1,71,near_edge,右,端部,无载搜索及重抓,loc_drive,55368,False,False,False,,60.0,0.2,,990.4,495.6,359.4,1140.1,516.5,149.4,22.5,-725.8,-305.7,-176.1,END object not found
+1,75,corner,左,中段,无载搜索及重抓,lane_change,567233,False,False,False,97094,0.0,0.0,turn,219.1,579.9,823.3,227.5,770.2,183.3,-52.0,186.6,-295.2,-657.6,"ABORT ('lane change: boundary before reaching lateral offset',)"
+1,77,near_edge,上,中段,无载搜索及重抓,lane,405496,False,False,False,76778,100.0,6.8,,738.2,67.3,553.1,577.0,-40.0,181.2,68.1,-395.3,-52.6,-490.2,END object not found
+1,78,near_edge,右,中段,无载搜索及重抓,lane,179786,False,False,False,,100.0,-4.8,,655.0,676.4,177.0,693.7,770.0,-33.7,-95.5,578.7,-134.5,-110.2,"ABORT ('boundary/map disagreement',)"
+1,81,near_edge,右,中段,无载搜索及重抓,lane_change,214018,False,False,False,46791,0.0,0.0,turn,953.8,551.0,-365.5,1140.2,581.6,182.6,48.3,-401.0,-297.0,511.0,END object not found
+1,82,corner,右,端部,无载搜索及重抓,lane_change,242641,False,False,False,171927,0.0,0.0,turn,140.2,139.6,542.2,-40.2,84.8,182.4,47.7,-447.7,-110.8,-506.0,END object not found
+1,85,centre,右,中段,无载搜索及重抓,lane,75213,False,False,False,66196,100.0,2.5,,680.4,679.2,4.3,616.0,770.1,-57.3,95.5,-139.3,-302.6,248.0,END object not found
+1,91,near_edge,右,端部,无载搜索及重抓,lane,433048,False,False,False,,100.0,3.6,,690.7,63.1,556.3,529.8,-40.0,183.4,53.8,-323.5,484.9,-354.9,END object not found
+1,93,near_edge,上,中段,无载搜索及重抓,loc_drive,29195,False,False,False,2610,60.0,-0.0,,236.2,132.9,270.6,206.6,-40.1,172.7,-31.4,219.4,-52.9,-36.0,"ABORT ('boundary/map disagreement',)"
+1,94,centre,上,中段,无载搜索及重抓,loc_drive,128839,False,False,False,25317,60.0,0.2,,854.6,110.2,989.0,874.4,-40.1,149.9,22.5,548.1,355.9,-676.8,END object not found
+1,98,corner,左,中段,无载搜索及重抓,seek,4056,False,False,False,,90.0,0.0,,992.2,607.1,13.2,1140.1,665.6,157.3,23.3,328.0,0.1,-0.1,END object not found
+1,99,near_edge,上,端部,无载搜索及重抓,loc_square,47697,False,False,False,22948,20.0,-0.0,,1013.2,227.0,359.5,1140.1,315.4,126.2,89.5,317.0,350.7,-68.9,"ABORT ('lane change: boundary before reaching lateral offset',)"
+2,1,near_edge,上,中段,无载搜索及重抓,loc_drive,152241,False,False,False,34908,60.0,-0.2,,135.2,448.0,543.1,-40.2,401.3,177.7,37.2,323.7,678.9,-443.8,END object not found
+2,3,near_edge,右,中段,无载搜索及重抓,lane,552360,False,False,False,199151,100.0,-0.5,,127.7,407.1,2729.0,-40.0,351.3,173.8,-32.4,-514.0,-27.4,-2391.0,"ABORT ('lane change: boundary before reaching lateral offset',)"
+2,4,near_edge,左,中段,无载搜索及重抓,recover,188884,False,True,False,60242,0.0,0.0,turn,420.6,598.3,810.9,337.6,770.1,173.1,80.3,-412.4,-278.8,-506.1,"ABORT ('lane change: boundary before reaching lateral offset',)"
+2,6,centre,右,中段,无载搜索及重抓,lane_change,586195,False,False,False,3034,0.0,0.0,turn,1029.0,186.8,465.1,1140.1,141.5,-72.6,-95.5,584.1,-407.4,-96.1,END object not found
+2,6,near_edge,上,中段,无载搜索及重抓,lane_square,176172,False,False,False,,20.0,-0.1,,136.1,223.1,546.2,-40.0,156.0,182.4,47.5,-78.7,-318.3,-272.7,"ABORT ('boundary/map disagreement',)"
+2,12,centre,右,中段,无载搜索及重抓,lane,599305,False,False,False,153830,100.0,-1.0,,741.0,37.3,1.8,913.6,-40.0,170.1,-82.8,207.5,-64.9,281.8,END object not found
+2,22,near_edge,上,中段,无载搜索及重抓,loc_drive,140079,False,False,False,,60.0,0.2,,859.1,139.2,631.9,827.1,-40.1,178.1,-37.8,-192.2,525.6,-368.2,END object not found
+2,24,near_edge,左,中段,无载搜索及重抓,loc_drive,158135,False,False,False,33857,60.0,-0.7,,115.2,455.9,543.3,-40.1,423.6,156.8,23.2,583.5,217.5,-387.4,END object not found
+2,25,corner,右,中段,无载搜索及重抓,loc_drive,124103,False,False,False,,60.0,-0.1,,132.4,141.0,547.9,-40.1,54.0,182.9,62.3,-371.4,507.9,-457.1,END object not found
+2,27,near_edge,右,中段,无载搜索及重抓,loc_drive,35384,False,False,False,,60.0,-0.0,,989.2,336.2,370.7,1140.1,388.5,158.0,23.5,564.0,376.9,-42.1,FAIL localize
+2,28,near_edge,下,中段,无载搜索及重抓,lane,441473,False,False,False,274376,100.0,0.0,,548.9,143.0,989.7,489.9,-40.1,183.4,-58.2,113.5,67.9,-714.8,END object not found
+2,31,near_edge,下,中段,无载搜索及重抓,scan,238927,False,False,False,77761,100.0,3.2,,309.3,89.6,343.4,441.9,-40.1,164.2,-86.4,-42.2,606.7,-197.1,"ABORT ('boundary/map disagreement',)"
+2,32,corner,下,中段,无载搜索及重抓,lane,588108,False,False,False,261257,100.0,4.2,,1040.2,240.1,-82.1,1140.2,75.7,176.6,76.3,-114.5,-13.6,296.2,END object not found
+2,33,corner,上,中段,入兜及搬运,capture,322453,False,True,False,232751,30.0,0.0,,1046.6,607.7,96.7,1117.6,770.1,153.1,-89.4,-450.6,548.4,178.4,"ABORT ('lane change: boundary before reaching lateral offset',)"
+2,33,near_edge,上,中段,无载搜索及重抓,loc_drive,124629,False,False,False,6532,60.0,-0.2,,139.0,447.1,543.3,-40.1,390.3,182.1,46.4,354.9,-196.7,-333.8,"ABORT ('lane change: boundary before reaching lateral offset',)"
+2,35,near_edge,右,中段,无载搜索及重抓,recover,325180,False,False,False,48872,100.0,0.0,,844.6,592.7,447.8,816.1,770.4,176.4,35.4,92.6,-348.4,-377.2,END object not found
+2,37,near_edge,左,端部,无载搜索及重抓,lane_square,330497,False,False,False,112103,20.0,0.0,,106.6,458.1,183.9,-40.2,425.5,148.6,22.5,-63.4,-353.5,64.9,END marker not found
+2,40,near_edge,下,中段,无载搜索及重抓,loc_drive,178530,False,False,False,5207,60.0,0.1,,874.2,143.9,632.7,836.6,-40.2,182.1,-46.3,396.9,174.8,-301.4,END object not found
+2,41,corner,右,中段,无载搜索及重抓,loc_drive,50456,False,False,False,,60.0,2.9,,995.3,575.8,368.9,1140.1,621.2,150.1,22.5,-550.8,125.0,-144.2,FAIL localize no safe retry
+3,2,near_edge,右,中段,无载搜索及重抓,loc_drive,111104,False,False,False,70734,60.0,0.2,,227.7,611.6,811.4,200.1,770.0,159.1,23.7,106.4,-520.2,-574.2,FAIL localize no safe retry
+3,7,centre,上,中段,无载搜索及重抓,lane,392346,False,False,False,38450,100.0,-7.0,,48.2,288.3,262.3,-40.0,348.4,-47.6,-95.5,92.6,309.2,-153.8,"ABORT ('boundary/map disagreement',)"
+3,8,near_edge,左,中段,无载搜索及重抓,lane,334050,False,False,False,98820,100.0,5.7,,763.2,59.1,193.0,598.0,-40.1,183.3,59.5,-455.8,-365.3,-71.1,END object not found
+3,13,corner,左,中段,无载搜索及重抓,lane_change,239167,False,False,False,86387,0.0,0.0,turn,840.3,654.5,778.3,938.2,770.4,150.0,-22.5,-59.3,636.3,-473.9,"ABORT ('boundary/map disagreement',)"
+3,14,near_edge,右,中段,无载搜索及重抓,lane,314419,False,False,False,,100.0,3.7,,94.0,390.1,474.5,-40.0,529.6,182.5,64.2,-43.5,-525.9,-173.2,"ABORT ('boundary/map disagreement',)"
+3,16,corner,下,中段,无载搜索及重抓,lane,290272,False,False,False,,100.0,4.5,,1029.3,400.3,281.7,1140.1,243.0,176.5,76.5,-144.5,-540.2,-192.8,END object not found
+3,16,near_edge,上,中段,无载搜索及重抓,recover,191915,False,False,False,68032,0.0,0.0,turn,982.9,543.1,17.2,1140.7,628.5,176.0,34.8,-658.0,-450.3,119.6,"ABORT ('boundary/map disagreement',)"
+3,23,near_edge,右,端部,无载搜索及重抓,lane,331290,False,False,False,24422,100.0,0.1,,149.3,487.8,-171.9,-40.4,525.9,182.4,-64.5,-13.9,215.0,252.5,"ABORT ('boundary/map disagreement',)"
+3,33,near_edge,上,中段,无载搜索及重抓,lane_square,242039,False,False,False,6532,20.0,-0.0,,142.9,391.0,-167.4,-40.1,390.0,178.8,-38.9,467.4,-22.2,380.9,"ABORT ('boundary/map disagreement',)"
+3,35,centre,左,中段,无载搜索及重抓,recover,503520,False,False,False,56422,0.0,0.0,turn,278.4,618.2,1148.8,377.0,770.2,177.4,-36.8,-628.7,-114.4,-800.4,"ABORT ('boundary/map disagreement',)"
+3,38,centre,上,中段,无载搜索及重抓,loc_drive,179210,False,False,False,33120,60.0,0.2,,1024.2,93.3,1007.1,1089.0,-40.7,147.2,22.5,667.3,553.5,-697.2,FAIL localize no safe retry
+3,39,near_edge,右,端部,无载搜索及重抓,lane_square,109710,False,False,False,71613,20.0,-0.2,,80.4,526.9,537.2,-40.1,519.7,120.0,13.1,319.7,-45.6,-388.4,"ABORT ('boundary/map disagreement',)"
+3,43,centre,上,中段,无载搜索及重抓,lane,206404,False,False,False,112313,100.0,5.8,,704.4,622.0,-925.2,591.4,770.1,165.2,-85.8,-37.9,-150.4,1163.8,"ABORT ('lane change: boundary before reaching lateral offset',)"
+3,47,near_edge,上,中段,无载搜索及重抓,loc_drive,167519,False,False,False,27592,60.0,-0.5,,104.0,402.6,558.9,-40.1,376.9,144.6,-22.5,899.9,187.5,-403.6,"ABORT ('boundary/map disagreement',)"
+3,49,near_edge,左,中段,无载搜索及重抓,lane,186150,False,False,False,1921,100.0,5.6,,698.2,639.1,162.1,583.7,770.2,149.3,-89.5,436.9,-325.1,-112.9,"ABORT ('boundary/map disagreement',)"
+4,2,near_edge,右,中段,无载搜索及重抓,loc_drive,62639,False,False,False,,60.0,0.3,,224.1,599.8,91.8,138.3,770.1,172.8,80.5,159.3,-578.1,140.6,END object not found
+4,8,near_edge,左,中段,无载搜索及重抓,lane_change,101485,False,False,False,91365,0.0,0.0,turn,514.4,44.6,187.3,604.8,-40.0,-78.9,95.5,-400.6,-147.2,-64.1,END object not found
+4,13,corner,左,中段,无载搜索及重抓,lane_square,106990,False,False,False,,20.0,0.1,,977.8,542.6,363.7,1140.0,637.5,167.9,84.3,86.2,695.6,-78.6,END object not found
+4,16,corner,下,中段,无载搜索及重抓,lane_change,277137,False,False,False,,72.94140188113875,0.1,,958.9,152.0,1.1,1140.3,84.8,180.0,-70.8,-420.7,-463.5,92.4,END object not found
+4,20,near_edge,下,中段,无载搜索及重抓,lane_change,211723,False,False,False,181616,0.0,0.0,turn,425.2,591.6,67.2,459.6,770.1,177.9,37.4,114.9,549.8,-14.1,"ABORT ('boundary/map disagreement',)"
+4,21,near_edge,左,端部,无载搜索及重抓,lane_change,178957,False,False,False,135515,0.0,0.0,turn,1042.0,229.2,528.1,1140.4,145.8,-113.5,61.2,553.5,-116.2,-172.0,END marker not found
+4,23,corner,左,中段,无载搜索及重抓,lane_change,371767,False,False,False,182766,0.0,0.0,turn,147.1,643.2,189.6,-40.2,658.2,182.0,-46.2,401.4,464.3,-76.3,END object not found
+4,25,centre,左,中段,无载搜索及重抓,loc_drive,312848,False,False,False,133701,60.0,-0.0,,956.9,506.6,1080.1,1140.1,559.6,183.3,52.5,-21.1,771.3,-786.4,END object not found
+4,25,near_edge,右,中段,无载搜索及重抓,loc_drive,50209,False,False,False,,60.0,0.1,,150.3,290.0,549.2,-40.2,322.5,182.9,-62.4,-63.5,-700.7,-256.2,END object not found
+4,29,centre,下,中段,无载搜索及重抓,scan,363374,False,False,False,1550,0.0,0.0,turn,499.6,111.8,624.2,461.1,-40.2,155.1,-22.9,407.5,115.3,-394.6,DELIVERY_UNCONFIRMED
+4,29,corner,上,端部,无载搜索及重抓,lane,211343,False,False,False,88847,100.0,-1.9,,97.6,146.5,273.3,49.3,-40.0,183.4,-59.1,-516.9,-120.4,-259.7,END object not found
+4,30,centre,下,端部,无载搜索及重抓,loc_drive,29069,False,False,False,5684,60.0,-0.4,,991.2,234.5,359.4,1140.1,210.4,149.1,-22.5,566.4,110.9,-13.2,END marker not found
+4,30,near_edge,上,中段,无载搜索及重抓,lane_square,596472,False,False,False,102419,20.0,0.2,,843.3,605.8,-274.5,938.4,770.0,171.1,-82.0,-75.3,402.3,586.0,"ABORT ('mission timeout',)"
+4,32,near_edge,右,中段,无载搜索及重抓,lane_square,200708,False,False,False,77967,20.0,0.1,,962.6,383.4,-2.4,1140.0,306.1,180.5,-69.9,49.9,-628.1,89.1,END object not found
+4,33,near_edge,上,中段,无载搜索及重抓,scan,112466,False,False,False,6532,100.0,5.1,,73.5,238.0,101.6,-40.0,391.2,172.9,80.5,622.8,144.1,98.4,END object not found
+4,35,near_edge,右,中段,无载搜索及重抓,lane,456151,False,False,False,442251,100.0,-0.2,,131.1,587.6,451.3,171.4,770.1,181.5,-44.6,-48.1,439.4,-387.3,END object not found
+4,37,corner,右,端部,无载搜索及重抓,recover,157591,False,False,False,87100,100.0,0.0,,107.8,524.0,475.1,-40.0,638.4,166.3,85.3,-227.6,-466.6,-189.1,"ABORT ('boundary/map disagreement',)"
+4,38,centre,上,中段,无载搜索及重抓,loc_drive,137845,False,False,False,32649,60.0,0.3,,865.2,109.5,629.7,887.0,-40.2,149.6,22.5,355.5,780.1,-370.5,END object not found
+4,43,near_edge,上,中段,入兜及搬运,carry,196154,True,True,False,91064,20.0,-35.0,,362.8,81.0,648.2,378.9,-40.0,120.0,-22.5,87.1,-77.1,-602.2,"ABORT ('boundary/map disagreement',)"
+4,46,centre,上,中段,无载搜索及重抓,loc_square,73850,False,False,False,57331,100.0,0.0,,561.6,619.9,451.0,581.5,770.3,150.1,-22.5,135.8,-314.4,-304.4,END marker not found
+4,47,near_edge,上,中段,无载搜索及重抓,loc_drive,28483,False,False,False,,60.0,-0.1,,107.8,497.8,179.7,-40.0,521.1,148.0,-22.5,720.9,362.5,-50.4,END object not found
+5,2,near_edge,右,中段,无载搜索及重抓,loc_drive,101368,False,False,False,62685,60.0,-0.3,,233.1,585.6,808.9,181.1,770.2,183.5,55.7,184.7,-609.5,-578.1,END object not found
+5,3,corner,上,中段,无载搜索及重抓,recover,163242,False,False,False,9924,0.0,0.0,turn,921.1,634.5,21.4,1057.6,770.2,176.5,76.5,842.1,44.4,9.4,"ABORT ('boundary/map disagreement',)"
+5,4,near_edge,左,中段,无载搜索及重抓,lane,71022,False,False,False,,100.0,2.8,,735.7,675.9,3.4,710.3,770.0,-19.9,95.5,-396.5,-87.4,270.6,END object not found
+5,7,corner,上,中段,无载搜索及重抓,lane,191854,False,False,False,,100.0,3.6,,1050.0,226.8,-81.1,1140.0,55.8,182.9,62.4,-286.1,-114.3,185.2,"ABORT ('lane change: boundary before reaching lateral offset',)"
+5,9,corner,下,中段,无载搜索及重抓,lane_square,97937,False,False,False,,20.0,0.1,,132.4,170.7,-174.9,-40.0,83.2,179.5,71.8,-377.5,50.1,269.9,"ABORT ('boundary/map disagreement',)"
+5,12,near_edge,左,端部,无载搜索及重抓,lane_square,152604,False,False,False,,20.0,0.1,,135.8,245.8,184.5,-40.1,164.8,181.7,66.9,182.5,-224.3,43.9,END object not found
+5,15,centre,上,中段,无载搜索及重抓,lane,77926,False,False,False,68049,100.0,2.8,,664.9,675.0,363.7,653.7,770.0,-4.9,95.5,-181.0,510.8,-25.1,END object not found
+5,21,near_edge,左,端部,无载搜索及重抓,lane_change,146452,False,False,False,135374,100.0,0.1,,900.5,585.0,822.0,944.2,770.1,171.9,-81.3,410.0,220.8,-468.3,END marker not found
+5,22,centre,上,中段,无载搜索及重抓,lane_square,389460,False,False,False,44397,20.0,-0.0,,133.3,390.6,1625.2,-40.0,337.9,177.3,36.7,-349.0,-527.4,-1334.7,END object not found
+5,29,near_edge,右,中段,无载搜索及重抓,lane,240987,False,False,False,239599,100.0,0.6,,648.3,636.8,520.6,536.8,771.0,149.8,-89.5,549.4,-86.6,-452.8,END object not found
+5,30,near_edge,上,中段,无载搜索及重抓,lane_square,211732,False,False,False,101534,20.0,0.1,,961.7,469.3,0.2,1140.1,432.0,178.2,-38.0,180.1,433.4,320.4,"ABORT ('lane change: boundary before reaching lateral offset',)"
+5,31,centre,上,中段,无载搜索及重抓,lane_square,219193,False,False,False,84631,20.0,0.1,,77.4,467.0,186.2,-40.0,436.2,120.0,18.0,338.2,48.2,-43.6,END object not found
+5,33,near_edge,上,中段,无载搜索及重抓,loc_drive,62057,False,False,False,6532,60.0,-0.1,,126.1,335.7,532.1,-40.2,390.0,172.2,-30.9,594.0,207.1,-346.8,END object not found
+5,36,near_edge,下,中段,无载搜索及重抓,lane_change,146223,False,False,False,134961,100.0,0.2,,195.4,142.7,642.0,148.8,-40.0,169.1,-83.5,386.3,274.8,-459.8,"ABORT ('boundary/map disagreement',)"
+5,37,near_edge,左,端部,无载搜索及重抓,scan,239904,False,False,False,54719,100.0,-0.8,,99.4,222.7,832.5,-40.2,353.8,174.6,78.8,565.8,45.4,-612.5,END marker not found
+5,39,corner,下,中段,无载搜索及重抓,lane_change,287295,False,False,False,,0.0,0.0,turn,116.1,124.1,206.4,-40.3,146.4,130.1,-89.5,-269.5,191.4,-92.9,"ABORT ('boundary/map disagreement',)"
+5,42,near_edge,上,中段,无载搜索及重抓,lane,121702,False,False,False,76230,100.0,2.3,,662.1,59.5,544.0,513.4,-40.1,155.3,89.1,-493.1,295.0,-442.4,"ABORT ('lane change: boundary before reaching lateral offset',)"
+5,48,near_edge,左,端部,无载搜索及重抓,loc_drive,41205,False,False,False,24542,60.0,-0.5,,207.2,97.0,263.8,169.6,-41.1,141.3,-22.5,332.9,430.4,-72.9,END marker not found
+6,10,centre,下,中段,无载搜索及重抓,recover,242650,False,False,False,2186,-100.0,0.1,,236.7,140.3,1008.5,204.5,-40.2,161.0,-87.6,529.7,240.0,-787.9,"ABORT ('boundary/map disagreement',)"
+6,18,centre,上,中段,无载搜索及重抓,loc_drive,182005,False,False,False,43617,60.0,-0.7,,137.5,528.3,1251.5,-40.0,521.1,174.5,33.2,596.8,-627.0,-1042.2,"ABORT ('boundary/map disagreement',)"
+6,22,centre,上,中段,无载搜索及重抓,loc_drive,159753,False,False,False,45253,60.0,-0.0,,130.9,379.7,1250.2,-40.0,380.8,168.6,28.1,-135.6,-628.7,-982.0,"ABORT ('boundary/map disagreement',)"
+6,26,corner,左,中段,无载搜索及重抓,loc_drive,30050,False,False,False,,60.0,-0.1,,130.8,590.2,170.2,-40.3,677.8,183.5,-57.2,-191.0,150.6,-147.8,"ABORT ('boundary/map disagreement',)"
+6,26,near_edge,下,中段,无载搜索及重抓,loc_drive,53612,False,False,False,,0.0,0.0,turn,345.2,672.3,357.9,270.9,770.6,-77.8,95.5,356.7,-316.0,-236.6,"ABORT ('boundary/map disagreement',)"
+6,33,near_edge,上,中段,无载搜索及重抓,loc_drive,70058,False,False,False,6532,0.0,0.0,turn,56.7,477.6,448.0,-40.2,390.4,-90.5,93.8,637.2,-61.7,-255.6,END object not found
+6,37,near_edge,左,端部,无载搜索及重抓,loc_drive,111782,False,False,False,54513,60.0,0.1,,108.9,408.4,887.9,-40.5,417.3,147.9,22.5,606.1,31.9,-691.3,"ABORT ('lane change: boundary before reaching lateral offset',)"
+6,44,corner,下,中段,无载搜索及重抓,lane_square,153965,False,False,False,116401,100.0,-0.2,,152.5,626.4,513.8,-40.1,638.8,178.3,73.9,435.5,445.1,-404.2,"ABORT ('boundary/map disagreement',)"
+6,45,centre,下,中段,无载搜索及重抓,loc_drive,230944,False,False,False,51097,60.0,-0.2,,976.4,271.6,705.3,1140.2,173.2,183.4,-53.5,962.6,231.9,-730.1,"ABORT ('boundary/map disagreement',)"
+6,46,near_edge,上,中段,无载搜索及重抓,lane_change,225854,False,False,False,23594,0.0,0.0,turn,931.6,61.6,43.5,963.3,-40.0,-47.1,-95.5,-159.7,695.9,208.9,END object not found
+6,48,corner,左,中段,无载搜索及重抓,lane,334181,False,False,False,258893,100.0,0.1,,1034.4,237.6,639.5,1140.0,77.3,175.5,77.7,61.3,204.1,-387.3,"ABORT ('lane change: boundary before reaching lateral offset',)"
+6,49,corner,左,中段,无载搜索及重抓,lane_square,143876,False,False,False,,20.0,-0.0,,960.5,244.2,-1.5,1140.0,171.7,181.4,-67.7,-313.8,-258.9,139.6,"ABORT ('boundary/map disagreement',)"
