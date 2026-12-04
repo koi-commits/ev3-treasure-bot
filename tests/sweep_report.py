@@ -52,6 +52,24 @@ CARRY_WALK = 0.5                         # heading random walk while pushing the
 TURN_SLIP = 0.01                         # random slip per in-place turn (sd, fraction of the turn)
 
 
+# CLI defaults for new full-mission sweeps. Low-level Sim fixtures keep
+# explicit legacy behaviour so archived regressions remain replayable.
+SIM_MODELS = {
+    "lab1203": dict(lab_rgb=True, lab_touch=True, turn_model="lab1203",
+                    touch_half_mm=25, touch_slip_prob=0.0,
+                    touch_release_prob=0.0, touch_oblique=True),
+    "legacy": dict(lab_rgb=False, lab_touch=False, turn_model="legacy",
+                   touch_half_mm=20, touch_slip_prob=0.5,
+                   touch_release_prob=1.0, touch_oblique=False),
+}
+
+
+def model_options(name, **overrides):
+    options = dict(SIM_MODELS[name])
+    options.update((key, value) for key, value in overrides.items() if value is not None)
+    return options
+
+
 def _tyre(rng, placement, width, height):
     if placement == "centre":
         return rng.uniform(150, width - 150), rng.uniform(150, height - 150)
@@ -387,14 +405,17 @@ def main():
     ap.add_argument("--logs")
     ap.add_argument("--demo-delay-ms", type=int, choices=(0, 30),
                     help="record presentation metrics and model screen I/O time at stops")
-    ap.add_argument("--lab-rgb", action="store_true", help="12-03 per-spot RGB surfaces + calibration")
-    ap.add_argument("--lab-touch", action="store_true", help="12-03 plow contact model")
-    ap.add_argument("--turn-model", choices=("lab1203", "legacy"), default="lab1203",
-                    help="physical per-run CCW bias or historical fixed CW bias")
-    ap.add_argument("--touch-half-mm", type=float, default=20, choices=(10, 20, 25, 40, 60))
-    ap.add_argument("--touch-slip", type=float, default=0.5, choices=(0.5, 0.1, 0.0))
-    ap.add_argument("--touch-release", type=float, default=1.0, choices=(1.0, 0.5, 0.0))
-    ap.add_argument("--touch-oblique", action="store_true", help="allow contact on a glancing hit")
+    ap.add_argument("--sim-model", choices=SIM_MODELS,
+                    help="sensor, contact and physical turn profile (default: lab1203; ablations: legacy)")
+    ap.add_argument("--lab-rgb", action=argparse.BooleanOptionalAction, help="use 12-03 RGB surfaces")
+    ap.add_argument("--lab-touch", action=argparse.BooleanOptionalAction, help="use the plow contact model")
+    ap.add_argument("--turn-model", choices=("lab1203", "legacy"),
+                    help="override physical per-run CCW bias or historical fixed CW bias")
+    ap.add_argument("--touch-half-mm", type=float, choices=(10, 20, 25, 40, 60))
+    ap.add_argument("--touch-slip", type=float, choices=(0.5, 0.1, 0.0))
+    ap.add_argument("--touch-release", type=float, choices=(1.0, 0.5, 0.0))
+    ap.add_argument("--touch-oblique", action=argparse.BooleanOptionalAction,
+                    help="allow an arm-switch signal on a glancing hit")
     ap.add_argument("--jobs", type=int, default=os.cpu_count() or 1)
     ap.add_argument("--placements", default=",".join(PLACEMENTS))
     ap.add_argument("--odo-scale", type=float, default=None,
@@ -420,11 +441,15 @@ def main():
         os.makedirs(a.logs, exist_ok=True)
     places = a.placements.split(",")
     ablation = "" if a.ablation == "baseline" else a.ablation
-    sim_options = dict(turn_model=a.turn_model, touch_half_mm=a.touch_half_mm,
-                       touch_slip_prob=a.touch_slip, touch_release_prob=a.touch_release,
-                       touch_oblique=a.touch_oblique)
+    model = a.sim_model or ("legacy" if ablation is not None else "lab1203")
+    sim_options = model_options(model, lab_touch=a.lab_touch, lab_rgb=a.lab_rgb,
+                                turn_model=a.turn_model, touch_half_mm=a.touch_half_mm,
+                                touch_slip_prob=a.touch_slip, touch_release_prob=a.touch_release,
+                                touch_oblique=a.touch_oblique)
+    lab_touch = sim_options.pop("lab_touch")
+    lab_rgb = sim_options.pop("lab_rgb")
     jobs = [(s, p, ov, a.logs, a.slip, a.odo_scale, a.geom, a.paper, ablation, True,
-             a.demo_delay_ms, a.lab_touch, a.lab_rgb, sim_options) for p in places
+             a.demo_delay_ms, lab_touch, lab_rgb, sim_options) for p in places
             for s in range(a.offset, a.offset + a.seeds)]
     if a.jobs > 1:
         with Pool(a.jobs) as pool:

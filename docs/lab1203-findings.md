@@ -59,7 +59,7 @@ Pybricks 4.1.2，S1 触碰，S3 左色感，S4 右色感。开始时电池 8073 
 
 沿用仓库基准的场景、光学表面和原有物理转向模型（每转 1.35° CW 系统偏差），控制器使用 A 的零补偿。基准中的 RGB 校准对应仿真表面，实机双侧颜色签名由上面的日志回放单独验证。配对扫描使用 PyPy 7.3.20（Python 3.11），关键反例另用 CPython 回放。每组使用相同起点、纸张、轮胎和噪声种子，纸张在墙边，三种轮胎位置各 50 场。`FINISH_ROBUST` 在触碰对照中始终关闭。严格送达指轮心落在纸的场内部分且轮胎未出界，机器人越界指两轮同时越过白线外缘。
 
-复现用 `python tests/sweep_report.py --jobs 2 --turn-model legacy`。标准与 held-out 组分别取默认种子 0–49 和 `--offset 50` 的 50–99，轮径和轮距误差各在 ±3% 内抽取。五个固定比例组使用标准种子，加 `--odo-scale 0.90` 等参数，同时固定两种比例。依次运行旧模型、新模型 `--lab-touch`、新模型加 `CARRY_CONFIRM_STRAIGHT=True`。
+复现用 `python tests/sweep_report.py --jobs 2 --sim-model legacy`。标准与 held-out 组分别取默认种子 0–49 和 `--offset 50` 的 50–99，轮径和轮距误差各在 ±3% 内抽取。五个固定比例组使用标准种子，加 `--odo-scale 0.90` 等参数，同时固定两种比例。依次运行旧模型、新模型 `--lab-touch`、新模型加 `CARRY_CONFIRM_STRAIGHT=True`。
 
 ## 转向补偿和卡死回归
 
@@ -164,7 +164,7 @@ OK (skipped=1)
 旧触碰模型的 1.00 / near_edge seed 4 中，交付阶段在偏移地图下后退约 130 mm，车轴已经到 `y=777 mm`。之后换道的原地旋转在 202394 ms 使双轮同时越界。该路径与此前的提前截短横移不同。新触碰模型两列都没有双轮越界，且有效送达相同。严格送达差距仍在，本轮整场部署验收未通过。[旧触碰模型残留越界轨迹](lab-1203/traces/lane-change-04-legacy.csv.gz) · [全量基准日志](https://github.com/koi-commits/ev3-treasure-bot/actions/runs/47353654746)
 
 
-实验在 Linux 的 PyPy 7.3.20 执行。每组可用 `python tests/sweep_report.py --jobs 2 --lab-rgb --turn-model legacy` 重跑，加 `SQUARE_CLEAR_SINGLE_GUARD=True GRID_LANE_SHIFT_GUARD=True`、`--lab-touch` 或 `CARRY_CONFIRM_STRAIGHT=True` 得到相应实验列。同光学基线加 `TURN_BIAS_DEG=1.35 'TURN_BIAS_DIR="cw"'`，并将新触碰及控制护栏关闭。
+实验在 Linux 的 PyPy 7.3.20 执行。每组可用 `python tests/sweep_report.py --jobs 2 --lab-rgb --sim-model legacy` 重跑，加 `SQUARE_CLEAR_SINGLE_GUARD=True GRID_LANE_SHIFT_GUARD=True`、`--lab-touch` 或 `CARRY_CONFIRM_STRAIGHT=True` 得到相应实验列。同光学基线加 `TURN_BIAS_DEG=1.35 'TURN_BIAS_DIR="cw"'`，并将新触碰及控制护栏关闭。
 
 下次上机保留 `FINISH_ROBUST=False` 的默认配置，先用实物验证白字边缘后再考虑开启。直推复触保持关闭。按上文先做新推板与颜色的静态复测；两个护栏启用于有监护的定位和换道验证，在送达与越界问题都解决前保留老师测试用的候选版。
 
@@ -178,7 +178,7 @@ OK (skipped=3)
 
 ## 12-03 转向偏差复标与因子分解
 
-前次 86→13 对照在仿真里对每次原地转都加固定 **1.35° CW**。其来源是 12-01 在 140°/s 下 20 转累积约 27° 的观测，但代码没有按转速限制该常量，所以实际也加到了 90°/s。12-03 在 90°/s 下 20 转的三次残差为约 0°、13° CCW、15° CCW，对应 0°、0.65° 和 0.75°/次。新 sweep 按种子在每场开始均匀抽取 0–0.75°/次 CCW，场内顺转和逆转共用同一个带符号的偏差。各组复用种子，原先的逐转打滑噪声与轮距比例保持原样。`--turn-model legacy` 重放原固定偏差。底层历史单元测试仍保留原物理模型。实车控制器的补偿默认值保持关闭。
+前次 86→13 对照在仿真里对每次原地转都加固定 **1.35° CW**。其来源是 12-01 在 140°/s 下 20 转累积约 27° 的观测，但代码没有按转速限制该常量，所以实际也加到了 90°/s。12-03 在 90°/s 下 20 转的三次残差为约 0°、13° CCW、15° CCW，对应 0°、0.65° 和 0.75°/次。新 sweep 按种子在每场开始均匀抽取 0–0.75°/次 CCW，场内顺转和逆转共用同一个带符号的偏差。各组复用种子，原先的逐转打滑噪声与轮距比例保持原样。`--sim-model legacy` 重放原固定偏差。底层历史单元测试仍保留原物理模型。实车控制器的补偿默认值保持关闭。
 
 所有转向对照均用旧触碰，且每行 1,050 场，沿用标准、held-out 和五档固定里程计比例。旧光学用原合成色表、匹配门限和暗色场外；新光学用实测双侧色表、匹配门限和近白的场外木板代理。光学因子整体切换这些条件。表中每格为严格送达 / 轮胎推出界 / 双轮越界。
 
