@@ -119,6 +119,7 @@ def run_one(args, arena=LAB_ARENA, lab_calibration=True):
     use_profile = len(args) > 9 and args[9]
     demo_delay = args[10] if len(args) > 10 else None
     lab_rgb = len(args) > 12 and args[12]
+    sim_options = args[13] if len(args) > 13 else {}
     import evaluate as E
     from diagnostics_v3 import Diagnostics
     from harness import press_right, run_script
@@ -142,7 +143,7 @@ def run_one(args, arena=LAB_ARENA, lab_calibration=True):
         lab = dict(LAB_GEOMETRY)
     s = Sim(W=width, H=height, start=start, seed=seed, buttons=press_right(), markers=[mk],
             objects=[tyre], max_ms=910000, geom=geom, lab_touch=len(args) > 11 and args[11],
-            lab_rgb=lab_rgb, **odo)
+            lab_rgb=lab_rgb, **odo, **sim_options)
     if demo_delay is not None:
         s.demo_frame_cost_ms = demo_delay
     diag = Diagnostics(s)
@@ -388,6 +389,12 @@ def main():
                     help="record presentation metrics and model screen I/O time at stops")
     ap.add_argument("--lab-rgb", action="store_true", help="12-03 per-spot RGB surfaces + calibration")
     ap.add_argument("--lab-touch", action="store_true", help="12-03 plow contact model")
+    ap.add_argument("--turn-model", choices=("lab1203", "legacy"), default="lab1203",
+                    help="physical per-run CCW bias or historical fixed CW bias")
+    ap.add_argument("--touch-half-mm", type=float, default=20, choices=(10, 20, 25, 40, 60))
+    ap.add_argument("--touch-slip", type=float, default=0.5, choices=(0.5, 0.1, 0.0))
+    ap.add_argument("--touch-release", type=float, default=1.0, choices=(1.0, 0.5, 0.0))
+    ap.add_argument("--touch-oblique", action="store_true", help="allow contact on a glancing hit")
     ap.add_argument("--jobs", type=int, default=os.cpu_count() or 1)
     ap.add_argument("--placements", default=",".join(PLACEMENTS))
     ap.add_argument("--odo-scale", type=float, default=None,
@@ -413,7 +420,11 @@ def main():
         os.makedirs(a.logs, exist_ok=True)
     places = a.placements.split(",")
     ablation = "" if a.ablation == "baseline" else a.ablation
-    jobs = [(s, p, ov, a.logs, a.slip, a.odo_scale, a.geom, a.paper, ablation, True, a.demo_delay_ms, a.lab_touch, a.lab_rgb) for p in places
+    sim_options = dict(turn_model=a.turn_model, touch_half_mm=a.touch_half_mm,
+                       touch_slip_prob=a.touch_slip, touch_release_prob=a.touch_release,
+                       touch_oblique=a.touch_oblique)
+    jobs = [(s, p, ov, a.logs, a.slip, a.odo_scale, a.geom, a.paper, ablation, True,
+             a.demo_delay_ms, a.lab_touch, a.lab_rgb, sim_options) for p in places
             for s in range(a.offset, a.offset + a.seeds)]
     if a.jobs > 1:
         with Pool(a.jobs) as pool:
