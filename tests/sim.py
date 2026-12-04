@@ -105,10 +105,24 @@ LAB1203_TURN_BIAS_MAX_DEG = 0.75  # 12-03 sensitivity model, counterclockwise.
 
 # 12-03 calibrated RGB endpoints. White ink and outside wood use the tape
 # endpoint as a proxy until separate samples from those surfaces are available.
+LAB1203_LEFT_SIGNATURES = {
+    "floor": {"mean": (1.6, 3.0, 8.4, 4.3, 12.1, 23.0), "tol": (2.8, 2.1, 2.5, 2.3, 17.9, 10.6)},
+    "white": {"mean": (129.2, 144.4, 151.5, 141.7, 30.4, 34.0), "tol": (2.2, 3.0, 2.5, 2.3, 4.0, 4.0)},
+    "finish": {"mean": (108.0, 7.5, 9.0, 41.5, 86.8, 6.0), "tol": (6.9, 2.2, 2.0, 2.9, 4.0, 4.0)},
+}
+LAB1203_RIGHT_SIGNATURES = {
+    "floor": {"mean": (7.1, 22.4, 4.2, 11.3, 21.0, 66.6), "tol": (3.1, 2.4, 2.8, 2.2, 6.0, 9.3)},
+    "white": {"mean": (425.9, 507.3, 237.4, 390.2, 36.4, 43.3), "tol": (12.4, 12.7, 4.7, 9.7, 4.0, 4.0)},
+    "finish": {"mean": (127.4, 40.0, 11.4, 59.6, 71.2, 22.4), "tol": (37.0, 5.2, 2.8, 14.5, 4.0, 4.0)},
+}
+
+LAB1203_RGB_CALIBRATION = dict(
+    SIGNATURES=LAB1203_LEFT_SIGNATURES, RIGHT_SIGNATURES=LAB1203_RIGHT_SIGNATURES,
+    RGB_EDGE_BRIGHT=72.8, RIGHT_RGB_EDGE_BRIGHT=197.8,
+)
 LAB_RGB = {
-    "floor": ((1.6, 3.0, 8.4), (7.1, 22.4, 4.2)),
-    "white": ((129.2, 144.4, 151.5), (425.9, 507.3, 237.4)),
-    "finish": ((108.0, 7.5, 9.0), (127.4, 40.0, 11.4)),
+    name: (LAB1203_LEFT_SIGNATURES[name]["mean"][:3], LAB1203_RIGHT_SIGNATURES[name]["mean"][:3])
+    for name in ("floor", "white", "finish")
 }
 
 

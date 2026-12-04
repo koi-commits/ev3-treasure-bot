@@ -141,7 +141,7 @@ def run_one(args, arena=LAB_ARENA, lab_calibration=True):
     import evaluate as E
     from diagnostics_v3 import Diagnostics
     from harness import press_right, run_script
-    from sim import LAB_TURN_BIAS_DEG, PRINTED_RED_MARK, Sim
+    from sim import LAB1203_RGB_CALIBRATION, LAB_TURN_BIAS_DEG, PRINTED_RED_MARK, Sim
     start, tyre, mk, odo = scenario(seed, placement, arena, paper)
     odo.update(turn_slip_sd=slip, lab_turns=lab_calibration)
     if ablation is not None:
@@ -201,8 +201,7 @@ def run_one(args, arena=LAB_ARENA, lab_calibration=True):
     c.update(E.SIM_GEOM, ARENA_INTERIOR_W_MM=width, ARENA_INTERIOR_H_MM=height)
     c.update(lab)
     if lab_rgb:
-        c.update(SIGNATURES=_cfg.SIGNATURES, RIGHT_SIGNATURES=_cfg.RIGHT_SIGNATURES,
-                 RGB_EDGE_BRIGHT=_cfg.RGB_EDGE_BRIGHT, RIGHT_RGB_EDGE_BRIGHT=_cfg.RIGHT_RGB_EDGE_BRIGHT)
+        c.update(LAB1203_RGB_CALIBRATION)
     c.update(overrides)
     out, s = run_script("mission", s, seed=seed, allow_timeout=True, **c)
     o = s.objects[0]
