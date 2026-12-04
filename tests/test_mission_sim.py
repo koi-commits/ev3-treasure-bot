@@ -22,7 +22,7 @@ def sig(surf, seed=5):
 
 
 def rgb_cfg(mark=RED_MARK, **kw):
-    c = dict(SENSE_MODE="rgb", RGB_EDGE_BRIGHT=14.0, FOLLOW_MAX_MS=150000,
+    c = dict(MISSION_MODE="edge_to_finish", SENSE_MODE="rgb", RGB_EDGE_BRIGHT=14.0, FOLLOW_MAX_MS=150000,
              SIGNATURES={"floor": sig(FLOOR), "white": sig(WHITE), "finish": sig(mark)})
     c.update(kw)
     return c
@@ -95,7 +95,7 @@ class TestEdgeToFinish(unittest.TestCase):
         s = Sim(start=(600, 450, 0.3), seed=1, buttons=press_right())
         # 这些用例验证的是"尚未标定色标"时的行为，所以显式传入未标定的传感配置，
         # 不依赖 src/config.py 里当前实测的 SENSE_MODE / SIGNATURES。
-        out, s = run_script("mission", s, FOLLOW_MAX_MS=40000, SENSE_MODE="reflection",
+        out, s = run_script("mission", s, MISSION_MODE="edge_to_finish", FOLLOW_MAX_MS=40000, SENSE_MODE="reflection",
                             SIGNATURES={}, RGB_EDGE_BRIGHT=None)
         self.assertIn("END time", result_line(out))
         self.assertLess(s.max_out, 25)
@@ -103,7 +103,7 @@ class TestEdgeToFinish(unittest.TestCase):
 
     def test_misconfigured_rgb_mode_refuses(self):
         s = Sim(seed=1, buttons=press_right())
-        out, _ = run_script("mission", s, SENSE_MODE="rgb", SIGNATURES={}, RGB_EDGE_BRIGHT=None)
+        out, _ = run_script("mission", s, MISSION_MODE="edge_to_finish", SENSE_MODE="rgb", SIGNATURES={}, RGB_EDGE_BRIGHT=None)
         self.assertIn("config error", out)
 
 

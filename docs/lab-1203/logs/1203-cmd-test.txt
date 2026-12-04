@@ -1,0 +1,11 @@
+[pbrun] hub=Platypus
+.\pbrun.cmd : No hub found.
+所在位置 行:1 字符: 158
++ ... "Platypus"; .\pbrun.cmd --command "import config; print('rev', config ...
++                 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (No hub found.:String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+Switch the hub on and plug it in. Not every hub has a USB port: the City, 
+Technic and Move hubs are Bluetooth only.
+[pbrun] connect failed

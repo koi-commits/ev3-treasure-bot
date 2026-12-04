@@ -1,0 +1,115 @@
+[pbrun] hub=Platypus
+.\pbrun.cmd : Connected to Platypus (EV3 brick, firmware 4.1.2).
+所在位置 行:1 字符: 129
++ ... ew($false); .\pbrun.cmd src\probe_touch.py *> logs\1203-touch-static. ...
++                 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (Connected to Pl...irmware 4.1.2).:String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+type(touch.pressed()): <class 'bool'>
+TOUCH 0 False
+TOUCH 100 False
+TOUCH 200 False
+TOUCH 300 False
+TOUCH 400 False
+TOUCH 500 False
+TOUCH 600 False
+TOUCH 700 False
+TOUCH 800 False
+TOUCH 900 False
+TOUCH 1000 False
+TOUCH 1100 False
+TOUCH 1200 False
+TOUCH 1300 False
+TOUCH 1400 False
+TOUCH 1500 False
+TOUCH 1600 False
+TOUCH 1700 False
+TOUCH 1800 False
+TOUCH 1900 False
+TOUCH 2000 False
+TOUCH 2100 False
+TOUCH 2200 False
+TOUCH 2300 False
+TOUCH 2400 False
+TOUCH 2500 False
+TOUCH 2600 False
+TOUCH 2700 False
+TOUCH 2800 False
+TOUCH 2900 False
+TOUCH 3000 False
+TOUCH 3100 False
+TOUCH 3200 False
+TOUCH 3300 False
+TOUCH 3400 False
+TOUCH 3500 False
+TOUCH 3600 False
+TOUCH 3700 False
+TOUCH 3800 False
+TOUCH 3900 False
+TOUCH 4000 False
+TOUCH 4100 False
+TOUCH 4200 False
+TOUCH 4300 False
+TOUCH 4400 False
+TOUCH 4500 False
+TOUCH 4600 False
+TOUCH 4700 False
+TOUCH 4800 False
+TOUCH 4900 False
+TOUCH 5000 False
+TOUCH 5100 False
+TOUCH 5200 False
+TOUCH 5300 False
+TOUCH 5400 False
+TOUCH 5500 False
+TOUCH 5600 False
+TOUCH 5700 False
+TOUCH 5800 False
+TOUCH 5900 False
+TOUCH 6000 False
+TOUCH 6100 False
+TOUCH 6200 False
+TOUCH 6300 False
+TOUCH 6400 False
+TOUCH 6500 False
+TOUCH 6600 False
+TOUCH 6700 False
+TOUCH 6800 False
+TOUCH 6900 False
+TOUCH 7000 False
+TOUCH 7100 False
+TOUCH 7200 False
+TOUCH 7300 False
+TOUCH 7400 False
+TOUCH 7500 False
+TOUCH 7600 False
+TOUCH 7700 False
+TOUCH 7800 False
+TOUCH 7900 False
+TOUCH 8000 False
+TOUCH 8100 False
+TOUCH 8200 False
+TOUCH 8300 False
+TOUCH 8400 False
+TOUCH 8500 False
+TOUCH 8600 False
+TOUCH 8700 False
+TOUCH 8800 False
+TOUCH 8900 False
+TOUCH 9000 False
+TOUCH 9100 False
+TOUCH 9200 False
+TOUCH 9300 False
+TOUCH 9400 False
+TOUCH 9500 False
+TOUCH 9600 False
+TOUCH 9700 True
+TOUCH 9800 True
+TOUCH 9900 True
+Seat tyre centred. RIGHT = sample
+STATIC centred pressed no
+Seat tyre 20 mm left. RIGHT = sample
+STATIC 20 mm left pressed no
+Seat tyre 20 mm right. RIGHT = sample
+STATIC 20 mm right pressed no

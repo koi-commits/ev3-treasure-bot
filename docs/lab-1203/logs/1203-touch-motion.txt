@@ -1,0 +1,17 @@
+[pbrun] hub=Platypus
+.\pbrun.cmd : Connected to Platypus (EV3 brick, firmware 4.1.2).
+所在位置 行:1 字符: 129
++ ... ew($false); .\pbrun.cmd src\probe_touch.py *> logs\1203-touch-motion. ...
++                 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (Connected to Pl...irmware 4.1.2).:String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+c 1000 mm push | Seat tyre and clear path. RIGHT = go
+RELEASE c 1000 mm push start_ms 420 length_ms 60 open_at_stop False
+RELEASE c 1000 mm push start_ms 1010 length_ms 13400 open_at_stop True
+c 1000 mm push completed True distance_mm 1000 angle_deg 0.0 released True longest_observed_release_ms 13400
+d +90 turn | Seat tyre and clear path. RIGHT = go
+RELEASE d +90 turn start_ms 470 length_ms 990 open_at_stop True
+d +90 turn completed True distance_mm 0 angle_deg 88.65435 released True longest_observed_release_ms 990
+Stage 30 deg approach. Clear path. RIGHT = go
+e touch_fired False distance_mm 251 time_ms 2910

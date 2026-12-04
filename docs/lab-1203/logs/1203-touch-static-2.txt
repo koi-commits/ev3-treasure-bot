@@ -1,0 +1,14 @@
+[pbrun] hub=Platypus
+.\pbrun.cmd : Connected to Platypus (EV3 brick, firmware 4.1.2).
+所在位置 行:1 字符: 129
++ ... ew($false); .\pbrun.cmd src\probe_touch.py *> logs\1203-touch-static- ...
++                 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (Connected to Pl...irmware 4.1.2).:String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+Seat tyre centred. RIGHT = sample
+STATIC centred pressed yes
+Seat tyre 20 mm left. RIGHT = sample
+STATIC 20 mm left pressed no
+Seat tyre 20 mm right. RIGHT = sample
+STATIC 20 mm right pressed no

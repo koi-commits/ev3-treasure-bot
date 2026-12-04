@@ -1,0 +1,31 @@
+[pbrun] hub=Platypus
+.\pbrun.cmd : Connected to Platypus (EV3 brick, firmware 4.1.2).
+所在位置 行:1 字符: 129
++ ... ew($false); .\pbrun.cmd src\scan_ports.py *> logs\1203-ports.txt; Wri ...
++                 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (Connected to Pl...irmware 4.1.2).:String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+=== port scan ===
+  S1: Touch
+  S2: (empty)
+  S3: Color
+  S4: Color
+  A : (empty)
+  B : Motor
+  C : Motor
+  D : (empty)
+=== color sensor raw ===
+  port S3
+    refl=   0.7 amb=   2.0 rgb=(2, 3, 7) hsv=Color(h=240, s=75, v=1) color=Color.NONE
+    refl=   0.7 amb=   2.0 rgb=(2, 3, 7) hsv=Color(h=240, s=75, v=1) color=Color.NONE
+    refl=   0.7 amb=   2.0 rgb=(2, 3, 7) hsv=Color(h=240, s=75, v=1) color=Color.NONE
+    refl=   0.7 amb=   2.0 rgb=(2, 3, 7) hsv=Color(h=240, s=75, v=1) color=Color.NONE
+    detectable: <bound_method c0098940 <ColorSensor>.<function>>
+  port S4
+    refl=   3.3 amb=   3.0 rgb=(10, 26, 8) hsv=Color(h=110, s=75, v=6) color=Color.GREEN
+    refl=   3.2 amb=   3.0 rgb=(10, 26, 7) hsv=Color(h=110, s=75, v=6) color=Color.GREEN
+    refl=   3.2 amb=   3.0 rgb=(9, 26, 7) hsv=Color(h=115, s=75, v=6) color=Color.GREEN
+    refl=   3.3 amb=   3.0 rgb=(10, 26, 7) hsv=Color(h=110, s=75, v=6) color=Color.GREEN
+    detectable: <bound_method c0098e30 <ColorSensor>.<function>>
+=== done ===

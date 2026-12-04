@@ -40,6 +40,33 @@ def build_classifier(signatures):
     return BoxClassifier(sigs) if sigs else None
 
 
+def mixed_finish(rgb, signatures):
+    """Fit the green channel to a finish/white mixture on this sensor.
+
+    Accept up to 25% white plus calibration scatter. Red and blue must
+    independently agree with the fit within the measured endpoint errors.
+    """
+    red = signatures.get(config.FINISH_LABEL)
+    white = signatures.get("white")
+    if red is None or white is None:
+        return False
+    a, b = red["mean"], white["mean"]
+    span = b[1] - a[1]
+    if span <= 0:
+        return False
+    fraction = (rgb[1] - a[1]) / span
+    if not 0 <= fraction <= 0.30:
+        return False
+    green_tol = (1 - fraction) * red["tol"][1] + fraction * white["tol"][1]
+    for i in (0, 2):
+        expected = a[i] + fraction * (b[i] - a[i])
+        tolerance = (1 - fraction) * red["tol"][i] + fraction * white["tol"][i]
+        # Green-channel scatter also shifts the estimated mixing fraction.
+        if abs(rgb[i] - expected) > tolerance + abs(b[i] - a[i]) * green_tol / span + 1:
+            return False
+    return True
+
+
 class Sensing:
     def __init__(self, color, mode=None, color_right=None):
         self.color = color
@@ -56,6 +83,7 @@ class Sensing:
         self.markers = tuple(n for n in config.SIGNATURES if n not in ("floor", "white"))
         self.markers_right = self.markers if right_signatures is None else tuple(
             n for n in right_signatures if n not in ("floor", "white"))
+        self.right_signatures = config.SIGNATURES if right_signatures is None else right_signatures
         self.debounce = Debounce(config.MARKER_CONFIRM)
         self.debounce_r = Debounce(config.MARKER_CONFIRM)
         self.marker_enabled = self.mode in ("rgb", "dual") and bool(
@@ -71,10 +99,11 @@ class Sensing:
 
     async def read(self):
         s = await self._read_one(self.color, self.debounce, self.refl_thr,
-                                 self.clf, self.rgb_thr, self.markers)
+                                 self.clf, self.rgb_thr, self.markers, config.SIGNATURES)
         if self.color_right is not None:
             s.right = await self._read_one(self.color_right, self.debounce_r, self.refl_thr_right,
-                                           self.clf_right, self.rgb_thr_right, self.markers_right)
+                                           self.clf_right, self.rgb_thr_right, self.markers_right,
+                                           self.right_signatures)
             if s.marker is None and s.right.marker is not None:
                 s.marker = s.right.marker
                 s.marker_side = 1
@@ -84,7 +113,7 @@ class Sensing:
             s.marker_side = 0
         return s
 
-    async def _read_one(self, color, debounce, threshold, classifier, rgb_threshold, markers):
+    async def _read_one(self, color, debounce, threshold, classifier, rgb_threshold, markers, signatures):
         s = Sample()
         if self.mode == "reflection":
             s.refl = await color.reflection()
@@ -117,6 +146,10 @@ class Sensing:
         else:
             s.white = False
 
+        # Preserve the existing tape/brightness decision, including bright ink.
+        if config.FINISH_ROBUST and s.label is None and mixed_finish(s.rgb, signatures):
+            s.label = config.FINISH_LABEL
+            is_marker = True
         if self.marker_enabled:
             s.marker = debounce.push(s.label if is_marker else None)
         return s

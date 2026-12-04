@@ -51,11 +51,37 @@ class DriftRegressionTests(unittest.TestCase):
 
 
     def test_lab1203_red_paper_slide_with_short_odometry(self):
-        run = R.run_one((79, "near_edge", {"LAB_PROFILE": "lab1203"}, None,
-                         0.01, 0.90, "lab", "wall", None, True))
+        # The original fault injection reaches the slide using the 12-01 bias.
+        # Keep the wheel/robot safety checks on the new calibration as well.
+        for bias in ({}, {"TURN_BIAS_DEG": 1.35, "TURN_BIAS_DIR": "cw"}):
+            with self.subTest(bias=bias):
+                cfg = dict(LAB_PROFILE="lab1203", **bias)
+                run = R.run_one((79, "near_edge", cfg, None, 0.01, 0.90,
+                                 "lab", "wall", None, True))
+                self.assertFalse(run["robot_out"], run["robot_out_phase"])
+                self.assertFalse(run["wheel_beyond"])
+                if bias:
+                    self.assertEqual(run["result"], "ABORT ('localize: boundary during red-paper slide',)")
+
+    def test_square_clear_stops_when_the_side_spot_stays_on_tape(self):
+        # 12-03: under-reading odometry associates the right spot with the
+        # wrong wall. A continuous reverse on the sideline reaches the corner.
+        for lab_rgb in (False, True):
+            with self.subTest(lab_rgb=lab_rgb):
+                opts = {"SQUARE_CLEAR_SINGLE_GUARD": True}
+                run = R.run_one((23, "centre", opts, None, 0.01, 0.90, "lab", "wall",
+                                 None, True, None, False, lab_rgb))
+                self.assertFalse(run["robot_out"], run["robot_out_phase"])
+                self.assertEqual(run["result"],
+                                 "ABORT ('square: persistent single-spot boundary while reversing',)")
+
+    def test_lane_shift_stops_when_tape_blocks_the_expected_offset(self):
+        cfg = {"SQUARE_CLEAR_SINGLE_GUARD": True, "GRID_LANE_SHIFT_GUARD": True}
+        run = R.run_one((44, "corner", cfg, None, 0.01, None, "lab", "wall",
+                         None, True, None, True, True))
         self.assertFalse(run["robot_out"], run["robot_out_phase"])
-        self.assertFalse(run["wheel_beyond"])
-        self.assertEqual(run["result"], "ABORT ('localize: boundary during red-paper slide',)")
+        self.assertEqual(run["result"],
+                         "ABORT ('lane change: boundary before reaching lateral offset',)")
 
     def test_pinned_robot_exits_with_lab_plow(self):
         # Original handoff fixtures (including the historical near-edge case),

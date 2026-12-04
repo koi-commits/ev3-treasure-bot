@@ -1,0 +1,115 @@
+Historical physical model (+1.35 degrees CW), measured optics, old touch.
+b100: compensation only. b000: all three controls off. b011: both guards only.
+Selected controller events. Bracketed timestamps are simulated milliseconds.
+
+[standard centre seed 3, b100]
+[ 11420] square free: a=-21.3 dL=72 dR=97
+[ 15985] square free: a=-0.9 dL=59 dR=60
+[ 15985] arena axis -21.9 W1 at 487
+[ 67780] localized: bounds [[-587.5001050822332, 487.24464940633686], [-377.4039882434016, 337.05239369712746]] dims [1074.74475448857, 714.4563819405291]
+[170070] grid pass 1 done without capture
+[275496] push leg final ok
+EXIT 283455 DELIVERED (touch + position confirmed)
+result: DELIVERED (touch + position confirmed)
+
+[standard centre seed 3, b000]
+[ 11420] square free: a=-21.3 dL=72 dR=97
+[ 16038] square free: a=-2.7 dL=58 dR=61
+[ 16038] arena axis -23.7 W1 at 483
+[ 68615] localized: bounds [[-595.4214540362649, 482.53987395607436], [-389.0910643240624, 326.2308726054479]] dims [1077.9613279923392, 715.3219369295103]
+EXIT 154303 ABORT ('boundary/map disagreement',)
+result: ABORT ('boundary/map disagreement',)
+
+[standard centre seed 3, b011]
+[ 11420] square free: a=-21.3 dL=72 dR=97
+[ 16038] square free: a=-2.7 dL=58 dR=61
+[ 16038] arena axis -23.7 W1 at 483
+[ 68615] localized: bounds [[-595.4214540362649, 482.53987395607436], [-389.0910643240624, 326.2308726054479]] dims [1077.9613279923392, 715.3219369295103]
+EXIT 154303 ABORT ('boundary/map disagreement',)
+result: ABORT ('boundary/map disagreement',)
+
+[scale 1.00 centre seed 3, b100]
+[ 11263] square free: a=-22.1 dL=72 dR=98
+[ 15773] square free: a=-0.9 dL=58 dR=59
+[ 15773] arena axis -22.5 W1 at 497
+[ 67617] localized: bounds [[-603.5108397653355, 496.74551030392536], [-390.26825737196276, 340.83460477124584]] dims [1100.2563500692609, 731.1028621432085]
+[173032] grid pass 1 done without capture
+[302039] grid pass 2 done without capture
+[402679] grid pass 3 done without capture
+[528566] push leg final ok
+EXIT 536366 DELIVERED (touch + position confirmed)
+result: DELIVERED (touch + position confirmed)
+
+[scale 1.00 centre seed 3, b000]
+[ 11263] square free: a=-22.1 dL=72 dR=98
+[ 15775] square free: a=-1.8 dL=58 dR=60
+[ 15775] arena axis -23.5 W1 at 495
+[ 67248] localized: bounds [[-607.7305530746626, 494.605984244959], [-397.5605289323464, 333.84920636141044]] dims [1102.3365373196216, 731.4097352937569]
+[ 76753] turn: blocked (no clear rotation) h -385 -> -113 plow -22 rear 207 phase lane_change
+[ 76756] turn: blocked (no clear rotation) h -385 -> -113 plow -22 rear 212 phase lane_change
+[ 76759] turn: blocked (no clear rotation) h -385 -> -23 plow -22 rear 212 phase lane_change
+[ 76762] turn: blocked (no clear rotation) h -385 -> 157 plow -22 rear 200 phase lane_change
+[ 76765] turn: blocked (no clear rotation) h -385 -> -113 plow -22 rear 217 phase lane_change
+[ 76783] grid pass 1 done without capture
+[ 76834] grid pass 2 done without capture
+[ 76870] grid pass 3 done without capture
+[ 76921] grid pass 4 done without capture
+EXIT 76921 END object not found
+result: END object not found
+
+[scale 1.00 centre seed 3, b011]
+[ 11263] square free: a=-22.1 dL=72 dR=98
+[ 15775] square free: a=-1.8 dL=58 dR=60
+[ 15775] arena axis -23.5 W1 at 495
+[ 67248] localized: bounds [[-607.7305530746626, 494.605984244959], [-397.5605289323464, 333.84920636141044]] dims [1102.3365373196216, 731.4097352937569]
+[ 76753] turn: blocked (no clear rotation) h -385 -> -113 plow -22 rear 207 phase lane_change
+[ 76756] turn: blocked (no clear rotation) h -385 -> -113 plow -22 rear 212 phase lane_change
+[ 76759] turn: blocked (no clear rotation) h -385 -> -23 plow -22 rear 212 phase lane_change
+[ 76762] turn: blocked (no clear rotation) h -385 -> 157 plow -22 rear 200 phase lane_change
+[ 76765] turn: blocked (no clear rotation) h -385 -> -113 plow -22 rear 217 phase lane_change
+[ 76783] grid pass 1 done without capture
+[ 76834] grid pass 2 done without capture
+[ 76870] grid pass 3 done without capture
+[ 76921] grid pass 4 done without capture
+EXIT 76921 END object not found
+result: END object not found
+
+[scale 1.00 corner seed 8, b100]
+[ 17761] square free: a=26.6 dL=49 dR=17
+[ 21953] square free: a=0.9 dL=53 dR=52
+[ 21953] arena axis 27.1 W1 at 269
+[ 73375] localized: bounds [[-459.8748314836188, 268.6916537736821], [-752.3323439290704, 349.1291847684466]] dims [728.5664852573009, 1101.461528697517]
+[142378] push leg final ok
+EXIT 150178 DELIVERED (touch + position confirmed)
+result: DELIVERED (touch + position confirmed)
+
+[scale 1.00 corner seed 8, b000]
+[ 17867] square free: a=23.6 dL=50 dR=22
+[ 22218] square free: a=0.0 dL=56 dR=56
+[ 22218] arena axis 23.5 W1 at 263
+[ 74634] localized: bounds [[-464.74081420106916, 263.26689395420544], [-762.0489984126002, 338.97339641837766]] dims [728.0077081552746, 1101.0223948309779]
+[133150] turn: blocked (no clear rotation) h 113 -> 23 plow -24 rear 304 phase lane_change
+[133153] turn: blocked (no clear rotation) h 114 -> 23 plow -24 rear 304 phase lane_change
+[133156] turn: blocked (no clear rotation) h 113 -> -67 plow -24 rear 304 phase lane_change
+[133165] turn: blocked (no clear rotation) h 113 -> 23 plow -24 rear 305 phase lane_change
+[133168] turn: blocked (no clear rotation) h 113 -> 23 plow -24 rear 305 phase lane_change
+[133183] grid pass 1 done without capture
+[133264] grid pass 2 done without capture
+[133303] grid pass 3 done without capture
+[133384] grid pass 4 done without capture
+EXIT 133384 END object not found
+result: END object not found
+
+[scale 1.00 corner seed 8, b011]
+[ 17867] square free: a=23.6 dL=50 dR=22
+[ 22218] square free: a=0.0 dL=56 dR=56
+[ 22218] arena axis 23.5 W1 at 263
+[ 74634] localized: bounds [[-464.74081420106916, 263.26689395420544], [-762.0489984126002, 338.97339641837766]] dims [728.0077081552746, 1101.0223948309779]
+[133150] turn: blocked (no clear rotation) h 113 -> 23 plow -24 rear 304 phase lane_change
+[133153] turn: blocked (no clear rotation) h 114 -> 23 plow -24 rear 304 phase lane_change
+[133156] turn: blocked (no clear rotation) h 113 -> -67 plow -24 rear 304 phase lane_change
+[133165] turn: blocked (no clear rotation) h 113 -> 23 plow -24 rear 305 phase lane_change
+[133168] turn: blocked (no clear rotation) h 113 -> 23 plow -24 rear 305 phase lane_change
+[133183] grid pass 1 done without capture
+EXIT 133222 ABORT ('lane change: boundary before reaching lateral offset',)
+result: ABORT ('lane change: boundary before reaching lateral offset',)
