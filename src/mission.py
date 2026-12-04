@@ -2974,6 +2974,29 @@ def turn_failed(target):
     return "blocked"
 
 
+def turn_sweeps_remembered_tyre(heading, delta):
+    """Check the plow sweep only for an empty lane change in the interior."""
+    if (not config.GRID_INTERIOR_TYRE_TURN_GUARD or ctx.phase != "lane_change"
+            or not ctx.odom_trusted or ctx.tyre_pt is None):
+        return False
+    o = ctx.odom
+    front = config.PLOW_FRONT_MM
+    radius = config.TIRE_RADIUS_MM
+    reach = hypot(front, config.PLOW_TIP_HALF_MM) + radius
+    if wall_margin(o.x, o.y) <= reach:
+        return False
+    dx, dy = ctx.tyre_pt[0] - o.x, ctx.tyre_pt[1] - o.y
+    if hypot(dx, dy) > reach:
+        return False
+    steps = int(abs(delta) / 8.0) + 1
+    for i in range(steps + 1):
+        ux, uy = vec(heading + delta * i / steps)
+        f, lat = dx * ux + dy * uy, dy * ux - dx * uy
+        if -radius <= f <= front + radius and abs(lat) <= config.PLOW_TIP_HALF_MM + radius:
+            return True
+    return False
+
+
 async def grid_turn_to(target):
     """In-place turn that keeps the plow front inside the lines: tries both
     directions, backs off in small steps when neither is clear."""
@@ -3003,8 +3026,12 @@ async def grid_turn_to(target):
         if abs(d) < 1.0:
             return "ok"
         alt = d - 360.0 if d > 0 else d + 360.0
+        tyre_blocks = False
         for cand in (d, alt):
             if turn_ok(h, cand, allow):
+                if config.GRID_INTERIOR_TYRE_TURN_GUARD and turn_sweeps_remembered_tyre(h, cand):
+                    tyre_blocks = True
+                    continue
                 ctx.white_backoff = None
                 try:
                     await rotate(cand)
@@ -3014,6 +3041,9 @@ async def grid_turn_to(target):
                 if abs(wrap180(target - ctx.odom.heading)) > config.TURN_VERIFY_TOL_DEG:
                     return turn_failed(target)
                 return "ok"
+        if tyre_blocks:
+            block_rule = "interior turn sweeps remembered tyre"
+            break
         if (config.GRID_FORWARD_TURN_CLEARANCE and ctx.localized and not tried_forward
                 and not ctx.captured):
             tried_forward = True
@@ -4620,7 +4650,11 @@ async def grid_aligned_deliver():
     vx, vy = P[0] - pt[0], P[1] - pt[1]
     dist = hypot(vx, vy)
     inside = interior_marker(pt)
-    if (inside or (dist > 120.0 and (vx * inward[0] + vy * inward[1]) > 0.8 * dist)) and stage_ok(P, pt):
+    via_standoff = (config.GRID_INTERIOR_FINAL_STANDOFF and not inside and ctx.odom_trusted
+                    and wall_margin(P[0], P[1]) > config.PLOW_FRONT_MM
+                    and hypot(P[0] - W[0], P[1] - W[1]) > 60.0 and stage_ok(P, W))
+    if (not via_standoff and (inside or (dist > 120.0 and (vx * inward[0] + vy * inward[1]) > 0.8 * dist))
+            and stage_ok(P, pt)):
         legs = [pt]
     elif stage_ok(P, W):
         legs = [W, pt]
