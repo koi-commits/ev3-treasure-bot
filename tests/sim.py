@@ -470,7 +470,7 @@ class Sim:
     def reset_gyro(self, angle=0.0):
         self.gyro_deg = float(angle)
 
-    def _lab_contact(self, o, pushed, dt_ms):
+    def _lab_contact(self, o, pushed, dt_ms, x0, y0):
         """One physical encounter, independent of the electrical switch state."""
         g = self.g
         c, s = math.cos(self.th), math.sin(self.th)
@@ -492,8 +492,14 @@ class Sim:
                                      (self._release_rng is not None and self._release_rng.random()
                                       < self.touch_release_prob)))
             o["contact"] = contact
-        if self.touch_oblique:
-            contact["pushing"] = pushed
+        if self.touch_oblique and pushed and "oblique_until" not in contact:
+            before_x, before_y = x0 - self.x, y0 - self.y
+            before_f = before_x * c + before_y * s
+            before_lat = -before_x * s + before_y * c
+            # Model an arm-actuated contact at a 30-degree approach. Hold
+            # the signal for several sensor ticks, without seating the tyre.
+            if before_f > 0 and 28 <= math.degrees(math.atan2(abs(before_lat), before_f)) <= 35:
+                contact["oblique_until"] = self.t + 200
         if contact["slipped"]:
             return
         if abs(self.cmd_w) > 12 or (self.man is not None and self.man["kind"] == "a"):
@@ -541,12 +547,13 @@ class Sim:
             at_seat = lo <= f <= hi
             if self.lab_touch:
                 contact = o.get("contact", {})
-                if contact.get("slipped") or abs(l) >= self.touch_half_mm:
+                if contact.get("slipped"):
                     continue
-                if contact.get("oblique"):
-                    if not self.touch_oblique:
-                        continue
-                    at_seat = at_seat or contact.get("pushing", False)
+                if contact.get("oblique_until", -1) > self.t:
+                    self.touch_pressed = True
+                    return
+                if abs(l) >= self.touch_half_mm or contact.get("oblique"):
+                    continue
                 age = contact.get("straight", 0)
                 if contact.get("releases", False) and (420 <= age < 480 or age >= 1010):
                     continue
@@ -765,7 +772,7 @@ class Sim:
                     break
             moved = _hypot(o["x"] - x0, o["y"] - y0)
             if self.lab_touch and self.g.get("v3"):
-                self._lab_contact(o, moved > 0.02, dt_ms)
+                self._lab_contact(o, moved > 0.02, dt_ms, x0, y0)
             if moved > 0.02:
                 o["pushed_ms"] += dt_ms
                 o.setdefault("first_push_t", self.t)

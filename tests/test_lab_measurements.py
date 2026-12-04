@@ -75,6 +75,28 @@ class LabMeasurementsTests(unittest.TestCase):
             self.assertFalse(sim.touch_pressed)
         self.assertGreater(sim.objects[0]["pushed_ms"], 0)
 
+    def test_arm_switch_reports_a_thirty_degree_hit_without_seating(self):
+        from sim import lab_geom
+        sim = Sim(start=(500, 350, 0), geom=lab_geom(), lab_touch=True,
+                  touch_half_mm=10, touch_oblique=True,
+                  objects=[dict(x=620, y=350 + 120 * math.tan(math.radians(30)),
+                                r=33.5, load=20)])
+        sim.cmd_straight(251, 90)
+        sim.advance(150)
+        self.assertTrue(sim.touch_pressed)
+        self.assertFalse(sim.in_pocket(sim.objects[0]))
+        sim.advance(100)
+        self.assertFalse(sim.touch_pressed)
+
+    def test_december_turn_bias_is_fixed_per_seed_and_counterclockwise(self):
+        a = Sim(lab_turns=True, turn_model="lab1203", seed=23)
+        b = Sim(lab_turns=True, turn_model="lab1203", seed=23)
+        c = Sim(lab_turns=True, turn_model="lab1203", seed=24)
+        self.assertEqual(a.turn_bias, b.turn_bias)
+        self.assertNotEqual(a.turn_bias, c.turn_bias)
+        self.assertGreaterEqual(a.turn_bias, -.75)
+        self.assertLess(a.turn_bias, 0)
+
     def test_straight_contact_grace_is_bounded_and_interior_only(self):
         from types import SimpleNamespace as NS
         from test_v3_safety import mission_functions
