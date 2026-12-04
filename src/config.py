@@ -453,6 +453,7 @@ RECOVER_BACKOUT_MAX_MM = 200.0
 SEARCH_STRATEGY = "grid"        # "grid"（v4）/ "v3"（旧：edge_probe 拟合轴向 + lane_sweep）
 # 定位：第一面墙两光斑对线（直接给出轴向，不再三点拟合），再沿墙到相邻墙对线 -> 起始角。
 SQUARE_FREE_BACK_MM = 50.0      # 第一次见线后先退这么多再慢速对线
+GRID_LANE_SHIFT_GUARD = False   # Halt when tape blocks a lateral shift before the expected lane.
 SQUARE_CLEAR_SINGLE_GUARD = False  # Stop squaring when a single spot stays on a sideline in reverse.
 SQUARE_SLIDE_GUARD = True       # Watch for white tape and stalled motion while sliding past red paper.
 SQUARE_FREE_CREEP_MM = 150.0    # 对线慢速前进上限（入射角 > ~50° 时只有一个光斑见线 -> 原地转 35° 再试）

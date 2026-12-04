@@ -3580,7 +3580,12 @@ async def grid_goto_lane(F, G, gs, off, end_side):
         if dest_room >= near:
             if await grid_turn_to(h_move) == "blocked":
                 return "blocked"
-            await grid_straight(abs(delta))
+            moved = await grid_straight(abs(delta))
+            if (config.GRID_LANE_SHIFT_GUARD and not ctx.captured
+                    and abs(delta) - moved > config.GRID_LOOKAHEAD_MM):
+                if is_boundary(await tick()):
+                    drive.brake()
+                    raise Abort("lane change: boundary before reaching lateral offset")
         else:
             fwd = abs(delta) - (near - dest_room)
             if fwd > config.GRID_REV_MAX_MM or (fwd > 0 and abs(delta) > config.GRID_REV_MAX_MM):

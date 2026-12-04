@@ -75,6 +75,14 @@ class DriftRegressionTests(unittest.TestCase):
                 self.assertEqual(run["result"],
                                  "ABORT ('square: persistent single-spot boundary while reversing',)")
 
+    def test_lane_shift_stops_when_tape_blocks_the_expected_offset(self):
+        cfg = {"SQUARE_CLEAR_SINGLE_GUARD": True, "GRID_LANE_SHIFT_GUARD": True}
+        run = R.run_one((44, "corner", cfg, None, 0.01, None, "lab", "wall",
+                         None, True, None, True, True))
+        self.assertFalse(run["robot_out"], run["robot_out_phase"])
+        self.assertEqual(run["result"],
+                         "ABORT ('lane change: boundary before reaching lateral offset',)")
+
     def test_pinned_robot_exits_with_lab_plow(self):
         # Original handoff fixtures (including the historical near-edge case),
         # followed by the robot exits in the resized arena at 0.90 and held-out.
