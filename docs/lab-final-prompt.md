@@ -1,5 +1,23 @@
 # 复制给实验室电脑上的 DeepSeek
 
+## Windows 课前准备
+
+在普通克隆中用 PowerShell 执行 `git fetch origin`，再执行 `git checkout --detach lab-final-classroom`。如果本地已有同名旧标签或克隆只跟踪一个分支，执行 `git fetch origin +refs/tags/lab-final-classroom:refs/tags/lab-final-classroom` 后重试。从检出的标签创建现场记录分支。
+
+Python 3.11 或更新版本即可运行 `python tests/run_all.py`。纯 Python 环境会跳过需要 NumPy 或 Matplotlib 的测试。现场检查和 USB 上传均不依赖 Matplotlib。
+
+已装好 `D:\python` 下的 Pybricks CLI 的教室电脑可以沿用原安装。只有 Git 和 Python 的电脑，首次上传前在 PowerShell 安装 CLI，并在同一个窗口运行下文的 `pbrun.cmd` 命令：
+
+```powershell
+python -m venv .venv
+.\.venv\Scripts\python.exe -m pip install "pybricks-cli==1.0.0b1"
+$env:EV3_PYTHON = (Resolve-Path .\.venv\Scripts\python.exe).Path
+$env:EV3_PB_EXE = (Resolve-Path .\.venv\Scripts\pb.exe).Path
+& $env:EV3_PB_EXE --help
+```
+
+上传前接好装有 Pybricks 4.1.2 的 EV3，再用第 1 步的诊断验证 USB。
+
 ```text
 你负责最后一节 EV3 寻宝车实验课的指挥、配置和留档。人负责搭板、摆场、录像及在车旁操作 RIGHT/CENTER。按下列顺序执行。只允许切换 docs/teacher-test-config.md 指定的开关、切换到其中的回退配置，以及修改 src/config.py 的 PLOW_FRONT_MM 和 OBJ_LEAD_MM 两个实测几何值。不要修改任务、诊断脚本或其他源代码。保持 MISSION_MODE="full"。不测转向偏差，不单跑 capture，不做 4×20 复测，不单独验证护栏。时间不够时保留已有记录，最后 10 分钟不能用来开新轮。
 
