@@ -42,7 +42,7 @@ cmd.exe /d /c 'call pbrun.cmd src\probe_touch.py > lab-final-export\logs\02-touc
 
 4. 硬截止前整场跑 3–4 次，优先中间、靠边、角落各一轮。第 4 轮只在时间足够时重跑一个有信息的场景。每轮先编号、开录像，然后人按 RIGHT；每轮用独立日志名 03-full-01.txt、03-full-02.txt 等，例如：
 cmd.exe /d /c 'call pbrun.cmd src\mission.py > lab-final-export\logs\03-full-01.txt 2>&1'
-逐轮记录轮胎摆位、红纸中心到两条相邻墙的白带内沿距离（mm 与边名）、是否压带、MARKER 估计、换到日志坐标的真值、两轴误差、车轮或轮胎是否越界、轮胎终点、配置与录像文件。用录像辨认定位选的起始角，按 docs/log-format.md 的轴向映射实测墙距；纸中心在内沿外则记带符号的外侧距离。没有 MARKER 或无法对齐坐标就写明原因。通过须轮心在红纸场内部分且车轮、轮胎均未越过白带外缘。一次整场越界就由人 CENTER 停车并存证，在同一 lab-final-run 的 config 按表换回退配置、重新上传并请同伴复核，保留当前推板几何。回退后再越界停止整场。其他失败先记终点、日志和录像；仅当环境、场地和余时均允许才开下一轮。
+逐轮记录轮胎摆位、红纸中心到两条相邻墙的白带内沿距离（mm 与边名）、是否压带、MARKER 估计、换到日志坐标的真值、两轴误差、车轮或轮胎是否越界、轮胎终点、配置与录像文件。用录像辨认定位选的起始角，按 docs/log-format.md 的轴向映射实测墙距；纸中心在内沿外则记带符号的外侧距离。没有 MARKER 或无法对齐坐标就写明原因。通过须轮心在红纸场内部分且车轮、轮胎均未越过白带外缘。一次整场越界就由人 CENTER 停车并存证，在同一 lab-final-run 的 config 只将 SQUARE_CLEAR_SINGLE_GUARD 和 GRID_LANE_SHIFT_GUARD 设为 False，重新上传并请同伴复核。转向补偿继续用 TURN_BIAS_DEG=0.0、TURN_BIAS_DIR="ccw"，派生补偿为 0.0。保留 FINISH_ROBUST 的现场选择、标定和当前推板几何。回退后再越界停止整场。其他失败先记终点、日志和录像；仅当环境、场地和余时均允许才开下一轮。
 
 5. 最后 10 分钟硬截止。CENTER 停车，保存全部现场结果。把开关恢复为冻结提交值（FINISH_ROBUST=False、清线/换道护栏 True、直推复触和两个内场试验 False、TURN_BIAS_DEG=0.0、TURN_BIAS_DIR="ccw"）。保留两个最终安装推板的实测几何值，把每轮当时的真实旗标、回退、未完成步骤、录像名写入 docs/lab-final-run/run-sheet.csv 或总结。只暂存 config 和现场记录，确认无人改了源代码，再 commit 在 lab-final-run。原始日志和录像放在导出目录，避免把视频塞进 Git。
 

@@ -455,8 +455,8 @@ SEARCH_STRATEGY = "grid"        # "grid"（v4）/ "v3"（旧：edge_probe 拟合
 SQUARE_FREE_BACK_MM = 50.0      # 第一次见线后先退这么多再慢速对线
 GRID_INTERIOR_TYRE_TURN_GUARD = False  # Keep empty interior lane-change rotations clear of a remembered tyre.
 GRID_INTERIOR_FINAL_STANDOFF = False   # Route an interior tyre via the existing standoff before a wall delivery.
-GRID_LANE_SHIFT_GUARD = True   # Halt when tape blocks a lateral shift before the expected lane.
-SQUARE_CLEAR_SINGLE_GUARD = True  # Stop squaring when a single spot stays on a sideline in reverse.
+GRID_LANE_SHIFT_GUARD = True   # Classroom fallback: False. Otherwise stop on tape before reaching the lane offset.
+SQUARE_CLEAR_SINGLE_GUARD = True  # Classroom fallback: False. Normally brakes on persistent one-sided tape while reversing.
 SQUARE_SLIDE_GUARD = True       # Watch for white tape and stalled motion while sliding past red paper.
 SQUARE_FREE_CREEP_MM = 150.0    # 对线慢速前进上限（入射角 > ~50° 时只有一个光斑见线 -> 原地转 35° 再试）
 GRID_SQUARE_PASSES = 2          # 第一面墙对线次数（第二次在第一次转正之后，残差 < 1°）
@@ -557,6 +557,7 @@ GRID_MARKER_FIRST = False      # Search for paper before seating the tyre in ful
 GRID_TURN_RETREAT_MM = 120.0    # Total retreat while seeking clearance for one localized turn.
 GRID_BLIND_RETREAT_MM = 160.0   # Net reverse travel allowed without a new line anchor, mm.
 # 90°/s 基线为 0°、13° CCW、15° CCW。0.65° 补偿仅将实偏 15→12°（编码器 +9.8°），关闭。
+# Use the same zero compensation in the classroom fallback.
 TURN_BIAS_DEG = 0.0
 TURN_BIAS_DIR = "ccw"
 GRID_REPLAN_BLOCKED_LANES = False     # Trial: retry from a line and keep searching for the paper.

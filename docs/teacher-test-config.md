@@ -57,21 +57,13 @@ TURN_BIAS_DIR = "ccw"
 
 ## 保守回退配置
 
-**整场出现一次越界就切换到回退配置。** 车轮或轮胎越过白带外缘时，先按 CENTER 停车并记录录像和日志，再用下表切换。回退复现 `875ecee` 的任务行为，继续使用 12-03 RGB 标定并明确设为 `full`。它关闭新增实验护栏，保留 `875ecee` 已有的红纸滑移护栏。回退后再发生越界，停止整场，保留证据。
+整场首次发现车轮或轮胎越过白带外缘时，先按 CENTER 停车，保存录像和日志。在同一份 `src/config.py` 中只将 `SQUARE_CLEAR_SINGLE_GUARD` 和 `GRID_LANE_SHIFT_GUARD` 设为 `False`。其他设置沿用切换前的主配置，包括 `FINISH_ROBUST` 的现场选择、两侧 RGB 标定和当前推板的实测几何。复核后重新上传，回退后再次越界就停止整场。
 
-| 设置 | 开课 | 回退 |
+| 设置 | 主配置 | 回退 |
 |---|---|---|
-| `LAB_PROFILE` / `SEARCH_STRATEGY` / `MISSION_MODE` | `"lab1203"` / `"grid"` / `"full"` | `"lab1203"` / `"grid"` / `"full"` |
-| `FINISH_ROBUST` | 默认 `False`，仅两点对照支持时开 | `False` |
 | `SQUARE_CLEAR_SINGLE_GUARD` | `True` | `False` |
 | `GRID_LANE_SHIFT_GUARD` | `True` | `False` |
-| `SQUARE_SLIDE_GUARD` | `True` | `True` |
-| `CARRY_CONFIRM_STRAIGHT` | `False` | `False` |
-| `GRID_INTERIOR_TYRE_TURN_GUARD` | `False` | `False` |
-| `GRID_INTERIOR_FINAL_STANDOFF` | `False` | `False` |
-| `TURN_BIAS_DEG` / `TURN_BIAS_DIR` | `0.0` / `"ccw"` | `1.35` / `"cw"` |
-| 派生的 `GRID_TURN_BIAS_COMPENSATION_DEG` | `0.0` | `1.35` |
-| `COLOR_CONFIRMED` / 两侧 RGB 门限 | `True` / `72.8`、`197.8` | `True` / `72.8`、`197.8` |
-| `RGB_CAL_REV` / `RIGHT_RGB_CAL_REV` / `HARDWARE_REV` | 均为 `"v3-2026-11-17"` | 均为 `"v3-2026-11-17"` |
+| `TURN_BIAS_DEG` / `TURN_BIAS_DIR` | `0.0` / `"ccw"` | `0.0` / `"ccw"` |
+| 派生的 `GRID_TURN_BIAS_COMPENSATION_DEG` | `0.0` | `0.0` |
 
-在 `lab-final` 的同一份 `config.py` 改表中的差异即可。保留原双侧签名、场地值和当前所装推板的两个尺量值。切换后重新上传并由同伴核对表格，现场无需检出 `875ecee` 或替换代码。1.35° 是为了复现旧版本而恢复的设置，12-03 在 90°/s 的实机结果没有验证该补偿。
+12-01 的 1.35° CW 残差来自 140°/s 测量。12-03 在课堂使用的 90°/s 下测到零或 CCW 残差，因此两套配置均关闭转向补偿。
