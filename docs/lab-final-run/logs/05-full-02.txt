@@ -1,0 +1,8 @@
+[pbrun] hub=Platypus
+Connected to Platypus (EV3 brick, firmware 4.1.2).
+=== mission ===
+full
+Battery: 8111 mV
+sensing: mode=rgb refl_thr=18.25 refl_thr_right=41.4 rgb_thr=72.8 markers=('finish',) sensors=2
+RIGHT to start
+The hub disconnected (the hub stopped answering).

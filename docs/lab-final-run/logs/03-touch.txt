@@ -1,0 +1,10 @@
+[pbrun] hub=Platypus
+Connected to Platypus (EV3 brick, firmware 4.1.2).
+Seat tyre centred. RIGHT = sample
+STATIC centred pressed yes
+Seat tyre 20 mm left. RIGHT = sample
+STATIC 20 mm left pressed yes
+Seat tyre 20 mm right. RIGHT = sample
+STATIC 20 mm right pressed yes
+c 1000 mm push | Seat tyre and clear path. RIGHT = go
+The hub disconnected (the hub stopped answering).

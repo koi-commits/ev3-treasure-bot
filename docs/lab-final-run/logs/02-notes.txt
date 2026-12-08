@@ -1,0 +1,15 @@
+=== paper probe PASS ===
+2026-12-08 20:08 paper probe (probe_finish_static) PASS
+  S3 centre: finish 5/5 robust False; 5/5 robust True; white 0
+  S3 white-1 edge: finish 0/5; white 5/5 (rejected)
+  S4 centre: finish 5/5 both modes; white 0
+  S4 white-1 edge: finish 0/5; white 5/5 (rejected)
+  => finish detector distinguishes centre from white-1 edge on both sides
+  USB link stable for full run after cable reseat
+2026-12-08 20:25 touch probe (probe_touch sections bc)
+  STATIC centred pressed yes
+  STATIC 20 mm left pressed yes
+  STATIC 20 mm right pressed yes
+  (1 m push see log 03-touch.txt)
+2026-12-08 20:28 touch probe 1 m push: hub disconnected during push (WinError 995 path again);
+  static offsets all pressed yes; 1 m push sample NOT captured - hardware/USB drop, not mission failure

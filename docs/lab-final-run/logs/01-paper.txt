@@ -1,0 +1,54 @@
+[pbrun] hub=Platypus
+Connected to Platypus (EV3 brick, firmware 4.1.2).
+S3 centre | RIGHT
+S3 centre robust False rgb (145, 10, 15) label finish white False
+S3 centre robust False rgb (144, 10, 15) label finish white False
+S3 centre robust False rgb (145, 11, 15) label finish white False
+S3 centre robust False rgb (144, 11, 15) label finish white False
+S3 centre robust False rgb (145, 11, 15) label finish white False
+FINISH_TEST S3 centre False 5 / 5 white 0
+S3 centre robust True rgb (145, 11, 15) label finish white False
+S3 centre robust True rgb (146, 11, 15) label finish white False
+S3 centre robust True rgb (145, 11, 15) label finish white False
+S3 centre robust True rgb (146, 10, 14) label finish white False
+S3 centre robust True rgb (146, 11, 16) label finish white False
+FINISH_TEST S3 centre True 5 / 5 white 0
+S3 white-1 edge | RIGHT
+S3 white-1 edge robust False rgb (155, 137, 153) label None white True
+S3 white-1 edge robust False rgb (155, 145, 164) label None white True
+S3 white-1 edge robust False rgb (154, 138, 155) label None white True
+S3 white-1 edge robust False rgb (154, 142, 160) label None white True
+S3 white-1 edge robust False rgb (155, 142, 161) label None white True
+FINISH_TEST S3 white-1 edge False 0 / 5 white 5
+S3 white-1 edge robust True rgb (154, 139, 157) label None white True
+S3 white-1 edge robust True rgb (154, 140, 158) label None white True
+S3 white-1 edge robust True rgb (155, 142, 161) label None white True
+S3 white-1 edge robust True rgb (154, 138, 156) label None white True
+S3 white-1 edge robust True rgb (154, 141, 159) label None white True
+FINISH_TEST S3 white-1 edge True 0 / 5 white 5
+S4 centre | RIGHT
+S4 centre robust False rgb (523, 75, 32) label finish white False
+S4 centre robust False rgb (456, 70, 28) label finish white False
+S4 centre robust False rgb (414, 67, 26) label finish white False
+S4 centre robust False rgb (408, 65, 25) label finish white False
+S4 centre robust False rgb (401, 64, 24) label finish white False
+FINISH_TEST S4 centre False 5 / 5 white 0
+S4 centre robust True rgb (401, 65, 24) label finish white False
+S4 centre robust True rgb (398, 64, 24) label finish white False
+S4 centre robust True rgb (418, 66, 26) label finish white False
+S4 centre robust True rgb (430, 67, 27) label finish white False
+S4 centre robust True rgb (435, 67, 27) label finish white False
+FINISH_TEST S4 centre True 5 / 5 white 0
+S4 white-1 edge | RIGHT
+S4 white-1 edge robust False rgb (429, 218, 81) label None white True
+S4 white-1 edge robust False rgb (427, 226, 87) label None white True
+S4 white-1 edge robust False rgb (422, 239, 97) label None white True
+S4 white-1 edge robust False rgb (418, 249, 104) label None white True
+S4 white-1 edge robust False rgb (416, 261, 112) label None white True
+FINISH_TEST S4 white-1 edge False 0 / 5 white 5
+S4 white-1 edge robust True rgb (403, 291, 131) label None white True
+S4 white-1 edge robust True rgb (388, 315, 146) label None white True
+S4 white-1 edge robust True rgb (379, 330, 156) label None white True
+S4 white-1 edge robust True rgb (370, 347, 166) label None white True
+S4 white-1 edge robust True rgb (356, 361, 177) label None white True
+FINISH_TEST S4 white-1 edge True 0 / 5 white 5

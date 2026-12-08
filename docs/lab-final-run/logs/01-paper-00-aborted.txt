@@ -1,0 +1,17 @@
+[pbrun] hub=Platypus
+Connected to Platypus (EV3 brick, firmware 4.1.2).
+S3 centre | RIGHT
+S3 centre robust False rgb (147, 12, 18) label finish white False
+S3 centre robust False rgb (147, 12, 17) label finish white False
+S3 centre robust False rgb (147, 13, 18) label finish white False
+S3 centre robust False rgb (148, 12, 18) label finish white False
+S3 centre robust False rgb (146, 11, 17) label finish white False
+FINISH_TEST S3 centre False 5 / 5 white 0
+S3 centre robust True rgb (146, 12, 17) label finish white False
+S3 centre robust True rgb (147, 12, 17) label finish white False
+S3 centre robust True rgb (148, 13, 18) label finish white False
+S3 centre robust True rgb (148, 12, 17) label finish white False
+S3 centre robust True rgb (147, 12, 17) label finish white False
+FINISH_TEST S3 centre True 5 / 5 white 0
+S3 white-1 edge | RIGHT
+The hub disconnected (the hub stopped answering).
