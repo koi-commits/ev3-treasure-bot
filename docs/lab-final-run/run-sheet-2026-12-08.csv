@@ -5,3 +5,4 @@ run,command,setup,pass,failure_stop,observed,result
 4,src/mission.py,full field middle target,RIGHT confirm not reached,,service died while waiting; pb.exe hung,hardware-fault
 5,src/mission.py,full field middle target,RIGHT confirm not reached,,pressing RIGHT had no effect (link dead),hardware-fault
 6,src/mission.py,full field middle target,RIGHT confirm not reached,,pressing RIGHT had no effect (link dead),hardware-fault
+7,src/mission.py,"full field, setup ready then run, RIGHT within 10 s, spotter watching",RIGHT confirm reached but no motion observed,"link lost about 5 s after RIGHT to start","still disconnected after quick RIGHT press; not retried",hardware-fault
