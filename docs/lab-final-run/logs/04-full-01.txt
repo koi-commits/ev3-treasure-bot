@@ -1,1 +1,7 @@
-灛牢湵⁝畨㵢汐瑡灹獵਍潃湮捥整⁤潴倠慬祴異⁳䔨㍖戠楲正‬楦浲慷敲㐠ㄮ㈮⸩਍㴽‽業獳潩⁮㴽ഽ昊汵൬䈊瑡整祲›ㄸ㈲洠ൖ猊湥楳杮›潭敤爽执爠晥彬桴㵲㠱㈮‵敲汦瑟牨牟杩瑨㐽⸱‴杲形桴㵲㈷㠮洠牡敫獲⠽昧湩獩❨⤬猠湥潳獲㈽਍䥒䡇⁔潴猠慴瑲਍
+[pbrun] hub=Platypus
+Connected to Platypus (EV3 brick, firmware 4.1.2).
+=== mission ===
+full
+Battery: 8122 mV
+sensing: mode=rgb refl_thr=18.25 refl_thr_right=41.4 rgb_thr=72.8 markers=('finish',) sensors=2
+RIGHT to start

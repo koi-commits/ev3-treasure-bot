@@ -1,1 +1,14 @@
-灛牢湵⁝畨㵢汐瑡灹獵਍潃湮捥整⁤潴倠慬祴異⁳䔨㍖戠楲正‬楦浲慷敲㐠ㄮ㈮⸩਍㴽‽档捥彫湥⁶㴽ഽ䈊瑡整祲›㌸㜰洠ൖ栊扵›汐瑡灹獵਍獵㩢吠畲⁥汢㩥䘠污敳਍ⴭ‭潰瑲⁳ⴭഭ䰊›潐瑲䌮删›潐瑲䈮䌠›潐瑲匮ള愊杮敬䰠刯›‰ര挊汯牯爠晥⽬浡㩢㐠㌮〠〮਍潣潬⁲汣獡㩳䌠汯牯䈮啌൅吊䑂›潰瑲ⱳ敬瑦牟杩瑨搬物捥楴湯൳瀊敲獳删䝉呈琠⁯敢灥਍㴽‽䭏㴠㴽਍
+[pbrun] hub=Platypus
+Connected to Platypus (EV3 brick, firmware 4.1.2).
+=== check_env ===
+Battery: 8307 mV
+hub: Platypus
+usb: True ble: False
+--- ports ---
+L: Port.C R: Port.B C: Port.S3
+angle L/R: 0 0
+color refl/amb: 4.3 0.0
+color class: Color.BLUE
+TBD: ports,left_right,directions
+press RIGHT to beep
+=== OK ===
