@@ -1,0 +1,7 @@
+run,command,setup,pass,failure_stop,observed,result
+1,src/mission.py,full field middle target,RIGHT confirm not reached,,link lost at RIGHT to start after ~30 s,hardware-fault
+2,src/mission.py,full field middle target,RIGHT confirm not reached,,link lost at RIGHT to start after ~40 s,hardware-fault
+3,src/mission.py,full field middle target,RIGHT confirm not reached,,link lost at RIGHT to start after ~55 s,hardware-fault
+4,src/mission.py,full field middle target,RIGHT confirm not reached,,service died while waiting; pb.exe hung,hardware-fault
+5,src/mission.py,full field middle target,RIGHT confirm not reached,,pressing RIGHT had no effect (link dead),hardware-fault
+6,src/mission.py,full field middle target,RIGHT confirm not reached,,pressing RIGHT had no effect (link dead),hardware-fault

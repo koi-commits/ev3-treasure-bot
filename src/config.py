@@ -265,9 +265,9 @@ SENSOR_LATERAL_MM = 32          # measured 2026-11-24 左光斑相对车体中�
 SENSOR_RIGHT_OFFSET_MM = 67     # measured 2026-11-24 右光斑前向距离
 SENSOR_RIGHT_LATERAL_MM = -32   # measured 2026-11-24 右光斑横向偏移（左为正 -> 右侧为负）；两光斑基线 64 mm
 USE_RIGHT_SENSOR = True         # False = 只用左传感器（对照 / 右传感器坏了）
-OBJ_LEAD_MM = 120               # measured 2026-12-01 物体坐进推板（顶住触感）后，物体中心到两轮轴线中点的前向距离（M8）
+OBJ_LEAD_MM = 132               # measured 2026-12-08 classroom v4 (tyre centre to axle midpoint)
                                 # 注意：120 + 33.5 = 153.5 vs PLOW_FRONT 150 -> 轮胎可能外凸 ~3.5 mm（尺量误差内），见 TODO
-PLOW_FRONT_MM = 150             # measured 2026-12-01 推板最前端到两轮轴线中点的前向距离（M11；2026-11-17 为 143）
+PLOW_FRONT_MM = 213             # measured 2026-12-08 classroom v4 (plow front to axle midpoint)
                                 # => 前横梁 CB = 150 - 116 = 34 mm（见 tests/sim.py GEOM，sim 由 PLOW_FRONT 反推侧墙）
 PLOW_MOUTH_MM = 105             # [TBD - design value for the 143 mm plow (walls at +-56 mm centre), measure on robot]
 # 由上面推出（不要单独改）：侧墙中心线的横向半宽 = 通口一半 + 半根梁（3.5 mm）= 56 mm。
